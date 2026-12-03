@@ -136,7 +136,7 @@ type bankAccountResponse struct {
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {array}  handler.bankAccountResponse
-// @Failure      401,403  {object}  map[string]string
+// @Failure      401,403  {object}  handler.errorResponse
 // @Router       /account [get]
 func ListBankAccounts(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -180,8 +180,8 @@ func ListBankAccounts(queries *db.Queries) http.HandlerFunc {
 // @Produce      json
 // @Param        request  body  handler.createBankAccountRequest  true  "New bank account"
 // @Success      201  {object}  handler.bankAccountResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      409  {object}  map[string]string  "fio_account_id already registered"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      409  {object}  handler.errorResponse  "fio_account_id already registered"
 // @Router       /account [post]
 func CreateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -267,8 +267,8 @@ func CreateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 // @Param        id       path  int                                true  "Bank account ID"
 // @Param        request  body  handler.updateBankAccountRequest  true  "Fields to update"
 // @Success      200  {object}  handler.bankAccountResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /account/{id} [patch]
 func UpdateBankAccount(pool *pgxpool.Pool, encryptionKey string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -385,8 +385,8 @@ func UpdateBankAccount(pool *pgxpool.Pool, encryptionKey string) http.HandlerFun
 // @Security     BearerAuth
 // @Param        id  path  int  true  "Bank account ID"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /account/{id} [delete]
 func DeleteBankAccount(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -440,10 +440,10 @@ type syncResultResponse struct {
 // @Produce      json
 // @Param        id  path  int  true  "Bank account ID"
 // @Success      200  {object}  handler.syncResultResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Failure      409  {object}  map[string]string  "debug mode, or account inactive/has no token"
-// @Failure      502  {object}  map[string]string  "Fio API call failed"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
+// @Failure      409  {object}  handler.errorResponse  "debug mode, or account inactive/has no token"
+// @Failure      502  {object}  handler.errorResponse  "Fio API call failed"
 // @Router       /account/{id}/sync [post]
 func TriggerFioSync(pool *pgxpool.Pool, fioAPIURL, encryptionKey string, debug bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -517,10 +517,10 @@ type backfillRequest struct {
 // @Param        id       path  int                          true  "Bank account ID"
 // @Param        request  body  handler.backfillRequest  true  "Date range, both YYYY-MM-DD, inclusive"
 // @Success      200  {object}  handler.syncResultResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Failure      409  {object}  map[string]string  "debug mode, or account inactive/has no token"
-// @Failure      502  {object}  map[string]string  "Fio API call failed"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
+// @Failure      409  {object}  handler.errorResponse  "debug mode, or account inactive/has no token"
+// @Failure      502  {object}  handler.errorResponse  "Fio API call failed"
 // @Router       /account/{id}/backfill [post]
 func BackfillAccount(pool *pgxpool.Pool, fioAPIURL, encryptionKey string, debug bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -593,14 +593,4 @@ func parseBankAccountID(r *http.Request) (int32, bool) {
 		return 0, false
 	}
 	return int32(id), true
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
-}
-
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
 }

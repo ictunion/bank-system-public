@@ -161,7 +161,7 @@ func loadBudget(w http.ResponseWriter, r *http.Request, queries *db.Queries, yea
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {array}  handler.budgetSummaryResponse
-// @Failure      401,403  {object}  map[string]string
+// @Failure      401,403  {object}  handler.errorResponse
 // @Router       /budgets [get]
 func ListBudgets(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -191,8 +191,8 @@ func ListBudgets(queries *db.Queries) http.HandlerFunc {
 // @Produce      json
 // @Param        year  path  int  true  "Budget year"
 // @Success      200  {object}  handler.budgetResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /budgets/{year} [get]
 func GetBudget(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -305,8 +305,8 @@ type createBudgetRequest struct {
 // @Produce      json
 // @Param        request  body  handler.createBudgetRequest  true  "Year and optional note"
 // @Success      201  {object}  handler.budgetSummaryResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      409  {object}  map[string]string  "budget for this year already exists"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      409  {object}  handler.errorResponse  "budget for this year already exists"
 // @Router       /budgets [post]
 func CreateBudget(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -393,8 +393,8 @@ type updateBudgetRequest struct {
 // @Param        year     path  int                          true  "Budget year"
 // @Param        request  body  handler.updateBudgetRequest  true  "Note"
 // @Success      200  {object}  handler.budgetSummaryResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /budgets/{year} [patch]
 func UpdateBudget(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -435,8 +435,8 @@ func UpdateBudget(queries *db.Queries) http.HandlerFunc {
 // @Security     BearerAuth
 // @Param        year  path  int  true  "Budget year"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /budgets/{year} [delete]
 func DeleteBudget(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -474,9 +474,9 @@ const MaxAuditorReportSize = 20 << 20 // 20 MiB
 // @Accept       application/pdf
 // @Param        year  path  int  true  "Budget year"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Failure      413  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
+// @Failure      413  {object}  handler.errorResponse
 // @Router       /budgets/{year}/auditor-report [put]
 func UploadAuditorReport(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -521,8 +521,8 @@ func UploadAuditorReport(queries *db.Queries) http.HandlerFunc {
 // @Produce      application/pdf
 // @Param        year  path  int  true  "Budget year"
 // @Success      200  {file}  file
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /budgets/{year}/auditor-report [get]
 func DownloadAuditorReport(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -627,10 +627,14 @@ func normalizeBudgetLine(request budgetLineRequest) (normalizedBudgetLine, strin
 }
 
 // categoryConflictResponse is the 409 body when a category is already
-// mapped to another line of the same year — names the owning line so the
-// editor can show it.
+// mapped to another line of the same year — the usual error object plus the
+// owning line, so the editor can show it.
 type categoryConflictResponse struct {
-	Error      string      `json:"error"`
+	Error categoryConflictDetail `json:"error"`
+}
+
+type categoryConflictDetail struct {
+	errorDetail
 	CategoryID pgtype.UUID `json:"category_id"`
 	Line       string      `json:"line"`
 }
@@ -667,11 +671,11 @@ func checkLineCategories(w http.ResponseWriter, r *http.Request, queries *db.Que
 	}
 	for _, categoryID := range categoryIDs {
 		if line, taken := owner[categoryID]; taken {
-			writeJSON(w, http.StatusConflict, categoryConflictResponse{
-				Error:      "category " + names[categoryID] + " is already used by budget line " + line,
-				CategoryID: categoryID,
-				Line:       line,
-			})
+			writeJSON(w, http.StatusConflict, categoryConflictResponse{Error: categoryConflictDetail{
+				errorDetail: newErrorDetail(http.StatusConflict, "category "+names[categoryID]+" is already used by budget line "+line),
+				CategoryID:  categoryID,
+				Line:        line,
+			}})
 			return false
 		}
 	}
@@ -819,8 +823,8 @@ func handleBudgetLineSave(w http.ResponseWriter, r *http.Request, pool *pgxpool.
 // @Param        year     path  int                        true  "Budget year"
 // @Param        request  body  handler.budgetLineRequest  true  "New line"
 // @Success      201  {object}  handler.budgetLineResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string  "budget not found"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse  "budget not found"
 // @Failure      409  {object}  handler.categoryConflictResponse  "category already used by another line, or duplicate line name"
 // @Router       /budgets/{year}/lines [post]
 func CreateBudgetLine(pool *pgxpool.Pool) http.HandlerFunc {
@@ -847,8 +851,8 @@ func CreateBudgetLine(pool *pgxpool.Pool) http.HandlerFunc {
 // @Param        id       path  int                        true  "Budget line ID"
 // @Param        request  body  handler.budgetLineRequest  true  "Line"
 // @Success      200  {object}  handler.budgetLineResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Failure      409  {object}  handler.categoryConflictResponse
 // @Router       /budgets/{year}/lines/{id} [put]
 func UpdateBudgetLine(pool *pgxpool.Pool) http.HandlerFunc {
@@ -876,8 +880,8 @@ func UpdateBudgetLine(pool *pgxpool.Pool) http.HandlerFunc {
 // @Param        year  path  int  true  "Budget year"
 // @Param        id    path  int  true  "Budget line ID"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /budgets/{year}/lines/{id} [delete]
 func DeleteBudgetLine(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

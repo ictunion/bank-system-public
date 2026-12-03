@@ -13,6 +13,15 @@ Payment reconciliation -> Set of routes to define payment categories, match spec
 
 Logging -> Routes that returns logs about every sync, for admins only.
 
+## Errors
+Every error response has the same JSON body, whatever the route:
+
+```json
+{ "error": { "code": 404, "description": "Not Found", "reason": "nothing to pay" } }
+```
+
+`code` repeats the HTTP status, `description` is its standard text and `reason` says what went wrong in this request. A few errors add fields inside `error` (e.g. a budget `409` adds `category_id` and `line`). New routes must use the same format — in Go, always respond through `writeError` ([internal/handler/errors.go](internal/handler/errors.go)).
+
 ## Frontend
 Frontend is located in [/frontend](/frontend) directory. It provides UI for admins and money people to do operations on top of transactions.
 

@@ -74,8 +74,8 @@ type paymentHistoryEntry struct {
 // @Produce      json
 // @Param        member_number  path  int  true  "Member number"
 // @Success      200  {array}  handler.paymentHistoryEntry
-// @Failure      400,401  {object}  map[string]string
-// @Failure      403  {object}  map[string]string
+// @Failure      400,401  {object}  handler.errorResponse
+// @Failure      403  {object}  handler.errorResponse
 // @Router       /payments/{member_number}/history [get]
 func PaymentHistory(provider *keycloak.Provider, queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -230,8 +230,8 @@ func writePaymentHistory(w http.ResponseWriter, r *http.Request, queries *db.Que
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {array}  handler.paymentHistoryEntry
-// @Failure      401  {object}  map[string]string
-// @Failure      403  {object}  map[string]string  "token has no valid sub, or no member found for it"
+// @Failure      401  {object}  handler.errorResponse
+// @Failure      403  {object}  handler.errorResponse  "token has no valid sub, or no member found for it"
 // @Router       /payments/me/history [get]
 func MyPaymentHistory(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

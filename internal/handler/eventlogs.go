@@ -44,7 +44,7 @@ type eventLogItem struct {
 // @Param        limit   query  int  false  "Max results, default 100, capped at 500"
 // @Param        offset  query  int  false  "Default 0"
 // @Success      200  {object}  handler.eventLogsResponse
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /event-logs [get]
 func ListEventLogs(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

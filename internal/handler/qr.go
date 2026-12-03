@@ -51,9 +51,9 @@ type qrPaymentResponse struct {
 // @Param        member_number  path   int     true  "Member number"
 // @Param        type           query  string  true  "missing-dues or standing-order"
 // @Success      200  {object}  handler.qrPaymentResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string  "unknown member, or nothing owed"
-// @Failure      500  {object}  map[string]string  "no bank account marked for QR payments"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse  "unknown member, or nothing owed"
+// @Failure      500  {object}  handler.errorResponse  "no bank account marked for QR payments"
 // @Router       /payments/{member_number}/qr [get]
 func PaymentQR(provider *keycloak.Provider, queries *db.Queries, rates dues.Rates) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

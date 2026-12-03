@@ -87,7 +87,7 @@ func monthFromIndex(index int) (year, month int) {
 // @Param        member_number  path  int                        true  "Member number"
 // @Param        request        body  handler.waiveRequest  true  "Month (or start/end range) to waive, and why"
 // @Success      200  {object}  handler.waiveResponse
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /payments/{member_number}/waive [post]
 func WaivePayment(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +213,7 @@ func WaivePayment(queries *db.Queries) http.HandlerFunc {
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {array}  handler.paymentWaiverResponse
-// @Failure      401,403  {object}  map[string]string
+// @Failure      401,403  {object}  handler.errorResponse
 // @Router       /payments/waivers [get]
 func ListWaivers(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -252,8 +252,8 @@ func ListWaivers(queries *db.Queries) http.HandlerFunc {
 // @Param        year           path  int  true  "Waived year"
 // @Param        month          path  int  true  "Waived month, 1-12"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /payments/{member_number}/waive/{year}/{month} [delete]
 func UnwaivePayment(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

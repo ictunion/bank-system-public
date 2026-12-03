@@ -46,8 +46,8 @@ type processingActionResponse struct {
 // @Produce      json
 // @Param        request  body  handler.processingRunRequest  true  "Which action to run"
 // @Success      200  {object}  handler.processingActionResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      500  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      500  {object}  handler.errorResponse
 // @Router       /processing/run [post]
 func RunProcessing(pool *pgxpool.Pool, provider *keycloak.Provider) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -46,7 +46,7 @@ func parseCategoryID(r *http.Request) (pgtype.UUID, bool) {
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {array}  handler.categoryResponse
-// @Failure      401,403  {object}  map[string]string
+// @Failure      401,403  {object}  handler.errorResponse
 // @Router       /categories [get]
 func ListCategories(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -83,8 +83,8 @@ type createCategoryRequest struct {
 // @Produce      json
 // @Param        request  body  handler.createCategoryRequest  true  "New category"
 // @Success      201  {object}  handler.categoryResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      409  {object}  map[string]string  "name already exists"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      409  {object}  handler.errorResponse  "name already exists"
 // @Router       /categories [post]
 func CreateCategory(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -150,9 +150,9 @@ func CreateCategory(queries *db.Queries) http.HandlerFunc {
 // @Security     BearerAuth
 // @Param        id  path  string  true  "Category UUID"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string  "mandatory category"
-// @Failure      404  {object}  map[string]string
-// @Failure      409  {object}  map[string]string  "category still has sub-categories or is referenced by transactions, rules or budget lines"
+// @Failure      400,401,403  {object}  handler.errorResponse  "mandatory category"
+// @Failure      404  {object}  handler.errorResponse
+// @Failure      409  {object}  handler.errorResponse  "category still has sub-categories or is referenced by transactions, rules or budget lines"
 // @Router       /categories/{id} [delete]
 func DeleteCategory(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

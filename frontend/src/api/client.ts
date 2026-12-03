@@ -72,15 +72,17 @@ export function apiGet<T>(path: string): Promise<T> {
   return apiSend<T>('GET', path)
 }
 
-// Pull the backend's { "error": "..." } message out of an ApiError, else fall back.
+// Every backend error body is { "error": { "code", "description", "reason" } }.
+export interface ApiErrorBody {
+  error: { code: number; description: string; reason: string }
+}
+
+// Pull the backend's error reason out of an ApiError, else fall back (e.g. a
+// non-JSON proxy error page).
 export function errMessage(err: unknown): string {
-  if (
-    err instanceof ApiError &&
-    err.body != null &&
-    typeof err.body === 'object' &&
-    'error' in err.body
-  ) {
-    return String((err.body as { error: unknown }).error)
+  if (err instanceof ApiError) {
+    const reason = (err.body as Partial<ApiErrorBody> | null)?.error?.reason
+    if (typeof reason === 'string') return reason
   }
   return String(err)
 }

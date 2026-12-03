@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,8 +110,11 @@ func TestPaymentQR_NothingOwed(t *testing.T) {
 	seedQRAccount(t, queries)
 	seedMember(t, queries, 900503, nil) // not yet liable
 
-	if recorder := requestQR(t, provider, queries, adminClaims(), 900503, "?type=missing-dues"); recorder.Code != http.StatusNotFound {
-		t.Errorf("missing-dues: status = %d, want 404, body = %s", recorder.Code, recorder.Body)
+	recorder := requestQR(t, provider, queries, adminClaims(), 900503, "?type=missing-dues")
+	// Also pins the API-wide error body shape.
+	want := `{"error":{"code":404,"description":"Not Found","reason":"nothing to pay"}}`
+	if got := strings.TrimSpace(recorder.Body.String()); recorder.Code != http.StatusNotFound || got != want {
+		t.Errorf("missing-dues: status = %d, body = %s; want 404, %s", recorder.Code, got, want)
 	}
 	// A standing order still makes sense for someone who owes nothing.
 	decodeQR(t, requestQR(t, provider, queries, adminClaims(), 900503, "?type=standing-order"))

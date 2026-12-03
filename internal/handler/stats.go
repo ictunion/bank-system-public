@@ -41,7 +41,7 @@ type paymentStats struct {
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {object}  handler.paymentStats
-// @Failure      401,403  {object}  map[string]string
+// @Failure      401,403  {object}  handler.errorResponse
 // @Router       /payments/stats [get]
 func PaymentStats(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +84,7 @@ func newPaymentStats(windowFrom, windowTo time.Time, liableMembers, paidMembers 
 // @Param        from  query  string  false  "YYYY-MM-DD, inclusive. Default: to minus 364 days"
 // @Param        to    query  string  false  "YYYY-MM-DD, inclusive. Default and maximum: today"
 // @Success      200  {array}   handler.paymentStats
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /payments/stats/history [get]
 func PaymentStatsHistory(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

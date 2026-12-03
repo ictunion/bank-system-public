@@ -201,7 +201,7 @@ func writeRule(w http.ResponseWriter, r *http.Request, queries *db.Queries, id i
 // @Security     BearerAuth
 // @Produce      json
 // @Success      200  {array}  handler.categorizationRuleResponse
-// @Failure      401,403  {object}  map[string]string
+// @Failure      401,403  {object}  handler.errorResponse
 // @Router       /categorization-rules [get]
 func ListCategorizationRules(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +231,7 @@ func ListCategorizationRules(queries *db.Queries) http.HandlerFunc {
 // @Produce      json
 // @Param        request  body  handler.categorizationRuleRequest  true  "New rule"
 // @Success      201  {object}  handler.categorizationRuleResponse
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /categorization-rules [post]
 func CreateCategorizationRule(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -285,8 +285,8 @@ func CreateCategorizationRule(queries *db.Queries) http.HandlerFunc {
 // @Param        id       path  int                                true  "Rule ID"
 // @Param        request  body  handler.categorizationRuleRequest  true  "Rule"
 // @Success      200  {object}  handler.categorizationRuleResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /categorization-rules/{id} [put]
 func UpdateCategorizationRule(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -366,8 +366,8 @@ func UpdateCategorizationRule(queries *db.Queries) http.HandlerFunc {
 // @Security     BearerAuth
 // @Param        id  path  int  true  "Rule ID"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string  "built-in rule"
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse  "built-in rule"
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /categorization-rules/{id} [delete]
 func DeleteCategorizationRule(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -454,9 +454,9 @@ func reapplyFromDate(value string, now time.Time, override bool) (time.Time, str
 // @Param        id       path  int                          true   "Rule ID"
 // @Param        request  body  handler.reapplyRuleRequest  false  "Earliest transaction date"
 // @Success      200  {object}  handler.processingActionResponse
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Failure      500  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
+// @Failure      500  {object}  handler.errorResponse
 // @Router       /categorization-rules/{id}/reapply [post]
 func ReapplyCategorizationRule(pool *pgxpool.Pool, provider *keycloak.Provider) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

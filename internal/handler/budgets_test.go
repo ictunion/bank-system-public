@@ -170,7 +170,7 @@ func TestBudgetLines_CategoryUsedByAnotherLine(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &conflict); err != nil {
 		t.Fatalf("decoding response: %v", err)
 	}
-	if conflict.CategoryID != categoryid.Salary || conflict.Line != "Employee wages" {
+	if conflict.Error.Code != http.StatusConflict || conflict.Error.CategoryID != categoryid.Salary || conflict.Error.Line != "Employee wages" {
 		t.Errorf("conflict = %+v, want salary owned by Employee wages", conflict)
 	}
 

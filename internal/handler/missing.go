@@ -37,7 +37,7 @@ type missingPaymentMember struct {
 // @Param        year   path  int  true  "1 to current year + 1"
 // @Param        month  path  int  true  "1 to 12"
 // @Success      200  {array}  handler.missingPaymentMember
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /payments/{year}/{month}/missing [get]
 func MissingPayments(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +88,7 @@ func MissingPayments(queries *db.Queries) http.HandlerFunc {
 // @Produce      json
 // @Param        year  path  int  true  "1 to current year + 1"
 // @Success      200  {array}  handler.missingPaymentMember
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /payments/{year}/missing [get]
 func MissingPaymentsInYear(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -131,8 +131,8 @@ func MissingPaymentsInYear(queries *db.Queries) http.HandlerFunc {
 // @Param        year   path  int  true  "1 to current year + 1"
 // @Param        month  path  int  true  "1 to 12"
 // @Success      200  {array}  handler.missingPaymentMember
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      500  {object}  map[string]string  "Keycloak Account API call failed"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      500  {object}  handler.errorResponse  "Keycloak Account API call failed"
 // @Router       /payments/workplace/{year}/{month}/missing [get]
 func WorkplaceMissingPayments(provider *keycloak.Provider, queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -198,8 +198,8 @@ func WorkplaceMissingPayments(provider *keycloak.Provider, queries *db.Queries) 
 // @Produce      json
 // @Param        year  path  int  true  "1 to current year + 1"
 // @Success      200  {array}  handler.missingPaymentMember
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      500  {object}  map[string]string  "Keycloak Account API call failed"
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      500  {object}  handler.errorResponse  "Keycloak Account API call failed"
 // @Router       /payments/workplace/{year}/missing [get]
 func WorkplaceMissingPaymentsInYear(provider *keycloak.Provider, queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -80,7 +80,7 @@ type transactionListItem struct {
 // @Param        limit          query  int     false  "Default 100, capped at 500"
 // @Param        offset         query  int     false  "Default 0"
 // @Success      200  {object}  handler.transactionsResponse
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /transactions [get]
 func ListTransactions(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -339,8 +339,8 @@ func writeTransactionDetail(w http.ResponseWriter, r *http.Request, queries *db.
 // @Produce      json
 // @Param        id  path  int  true  "processed_transactions ID"
 // @Success      200  {object}  handler.transactionDetail
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /transactions/{id} [get]
 func GetTransaction(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -382,8 +382,8 @@ func GetTransaction(queries *db.Queries) http.HandlerFunc {
 // @Param        id       path  int                                true  "processed_transactions ID"
 // @Param        request  body  handler.assignTransactionRequest  true  "New member/category/coverage/admin_comment"
 // @Success      200  {object}  handler.transactionDetail
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /transactions/{id}/assignment [put]
 func AssignTransaction(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -544,8 +544,8 @@ func AssignTransaction(pool *pgxpool.Pool) http.HandlerFunc {
 // @Security     BearerAuth
 // @Param        id  path  int  true  "processed_transactions ID"
 // @Success      204  "no content"
-// @Failure      400,401,403  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
+// @Failure      404  {object}  handler.errorResponse
 // @Router       /transactions/{id}/assignment [delete]
 func UnassignTransaction(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -640,7 +640,7 @@ type categorySummaryResponse struct {
 // @Param        to    query  string  false  "YYYY-MM-DD, inclusive"
 // @Param        rollup  query  bool  false  "true = report sub-categories under their parent category. Default false"
 // @Success      200  {object}  handler.categorySummaryResponse
-// @Failure      400,401,403  {object}  map[string]string
+// @Failure      400,401,403  {object}  handler.errorResponse
 // @Router       /transactions/summary [get]
 func CategorySummary(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
