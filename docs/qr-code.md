@@ -124,6 +124,16 @@ Melon Head's `union_bank_account` config stays only for the text in the
 
 ## Step 3: Build the SPD string
 
+**Done:** `spd.Build(iban, amount, member_number, standing_order)` in
+`internal/spd/spd.go`. Constant symbol and message are fixed ASCII constants, so
+no escaping or diacritics stripping is needed (nothing caller-supplied goes into
+a free-text field). Amounts are whole CZK, formatted `N.00`, 1..9 999 999. `standing-order` adds
+`DT` = the 15th of next month (first payment, sets the day of the month; dues are
+paid a month in arrears, so a January joiner first pays in February) and `FRQ:1M`. `missing-dues` has no `DT`: apps default to paying now, and
+a fixed date would go stale in a downloaded or emailed PNG.
+The ČBA PDF link above returns 404; `AM`/`MSG`/charset limits were checked
+against Wikipedia, `X-VS`/`X-KS`/`FRQ` were not verified (step 6 covers `FRQ`).
+
 Write one function in the bank-system:
 
 ```
