@@ -203,7 +203,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send \"\" to clear. is_qr_primary true moves the QR-payment flag to this account (400 if it yields no valid IBAN); false/omitted leaves it alone.",
+                "description": "Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send \"\" to clear. is_qr_primary true moves the QR-payment flag to this account (400 if it isn't a CZK account or yields no valid IBAN); false/omitted leaves it alone.",
                 "consumes": [
                     "application/json"
                 ],

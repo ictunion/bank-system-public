@@ -252,6 +252,16 @@ func TestUpdateBankAccount_QRPrimary(t *testing.T) {
 	first := seedBankAccount(t, queries, "9300000020")
 	second := seedBankAccount(t, queries, "9300000021")
 	notCzech := seedBankAccount(t, queries, "NOT-A-CZECH-NUMBER")
+	euro, err := queries.CreateBankAccount(context.Background(), db.CreateBankAccountParams{
+		FioAccountID:  "9300000023",
+		Currency:      "EUR",
+		DisplayName:   "Euro account",
+		FioToken:      "tok",
+		EncryptionKey: testEncryptionKey,
+	})
+	if err != nil {
+		t.Fatalf("CreateBankAccount: %v", err)
+	}
 	deleted := seedBankAccount(t, queries, "9300000022")
 	if _, err := queries.DeleteBankAccount(context.Background(), deleted.ID); err != nil {
 		t.Fatalf("DeleteBankAccount: %v", err)
@@ -267,6 +277,7 @@ func TestUpdateBankAccount_QRPrimary(t *testing.T) {
 		{"setting it again is a no-op", first.ID, http.StatusOK, []int32{first.ID}},
 		{"second account takes it over", second.ID, http.StatusOK, []int32{second.ID}},
 		{"account without a derivable IBAN is refused, flag stays", notCzech.ID, http.StatusBadRequest, []int32{second.ID}},
+		{"non-CZK account is refused, flag stays", euro.ID, http.StatusBadRequest, []int32{second.ID}},
 		{"soft-deleted account is not found, flag stays", deleted.ID, http.StatusNotFound, []int32{second.ID}},
 		{"unknown account is not found, flag stays", 999999, http.StatusNotFound, []int32{second.ID}},
 	}

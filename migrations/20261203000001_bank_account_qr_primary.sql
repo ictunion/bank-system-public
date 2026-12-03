@@ -9,7 +9,7 @@ ALTER TABLE bank_accounts ADD COLUMN is_qr_primary BOOLEAN NOT NULL DEFAULT fals
 CREATE UNIQUE INDEX bank_accounts_qr_primary_key ON bank_accounts (is_qr_primary) WHERE is_qr_primary;
 
 UPDATE bank_accounts SET is_qr_primary = true
-WHERE id = (SELECT min(id) FROM bank_accounts WHERE deleted_at IS NULL);
+WHERE id = (SELECT min(id) FROM bank_accounts WHERE deleted_at IS NULL AND currency = 'CZK');
 -- +goose StatementEnd
 
 -- +goose Down

@@ -197,8 +197,36 @@ func TestCalculate(t *testing.T) {
 			if got != want {
 				t.Errorf("Calculate = %+v, want %+v", got, want)
 			}
+			if got.MissedMonths > 0 {
+				checkArrearsAgree(t, queries, memberNumber, got.MissedMonths)
+			}
 		})
 	}
+}
+
+// checkArrearsAgree guards against ListMissedMonths drifting from the
+// member_arrears view it repeats: the dues amount and the missing-payments
+// lists must count the same months. Reads the view through
+// ListMembersMissingPaymentInYear for the year of the first missed month.
+func checkArrearsAgree(t *testing.T, queries *db.Queries, memberNumber int32, missedMonths int) {
+	t.Helper()
+	missed, err := queries.ListMissedMonths(context.Background(), memberNumber)
+	if err != nil {
+		t.Fatalf("ListMissedMonths: %v", err)
+	}
+	arrears, err := queries.ListMembersMissingPaymentInYear(context.Background(), missed[0].CoversYear)
+	if err != nil {
+		t.Fatalf("ListMembersMissingPaymentInYear: %v", err)
+	}
+	for _, member := range arrears {
+		if member.MemberNumber == memberNumber {
+			if int(member.TotalMissedMonths) != missedMonths {
+				t.Errorf("member_arrears.total_missed_months = %d, ListMissedMonths counts %d", member.TotalMissedMonths, missedMonths)
+			}
+			return
+		}
+	}
+	t.Errorf("member %d missing from ListMembersMissingPaymentInYear(%d)", memberNumber, missed[0].CoversYear)
 }
 
 func seedMember(t *testing.T, queries *db.Queries, memberNumber int32, feeStart *time.Time, feeStop time.Time) {

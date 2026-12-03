@@ -32,16 +32,16 @@ func seedQRAccount(t *testing.T, queries *db.Queries) {
 	}
 }
 
-// seedOwingMember creates a member liable since the start of the month three
-// months ago: two months are past their grace period (both after June 2026,
-// so at the full rate with no payments) and nothing is paid.
+// seedOwingMember creates a member liable July–September 2026 who paid
+// nothing: three months at the full rate. A fixed window (not one relative to
+// today) so the owed months don't depend on when or in which time zone the
+// test runs.
 func seedOwingMember(t *testing.T, queries *db.Queries, memberNumber int32, workplaceSub string) {
 	t.Helper()
-	now := time.Now()
-	start := time.Date(now.Year(), now.Month()-3, 1, 0, 0, 0, 0, time.UTC)
 	params := db.UpsertMemberParams{
 		MemberNumber: memberNumber,
-		FeeStartDate: pgtype.Date{Time: start, Valid: true},
+		FeeStartDate: pgtype.Date{Time: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), Valid: true},
+		FeeStopDate:  pgtype.Date{Time: time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC), Valid: true},
 		Active:       true,
 	}
 	if workplaceSub != "" {
@@ -83,7 +83,7 @@ func TestPaymentQR_MissingDues(t *testing.T) {
 	seedOwingMember(t, queries, 900501, "")
 
 	got := decodeQR(t, requestQR(t, provider, queries, adminClaims(), 900501, "?type=missing-dues"))
-	want := "SPD*1.0*ACC:" + qrTestIBAN + "*AM:680.00*CC:CZK*X-VS:900501*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES"
+	want := "SPD*1.0*ACC:" + qrTestIBAN + "*AM:1020.00*CC:CZK*X-VS:900501*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES"
 	if got != want {
 		t.Errorf("spd = %q, want %q", got, want)
 	}

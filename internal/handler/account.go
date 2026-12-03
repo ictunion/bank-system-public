@@ -259,7 +259,7 @@ func CreateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 // fio_account_id/iban/currency aren't here.
 //
 // @Summary      Update a bank account's label and/or Fio token
-// @Description  Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send "" to clear. is_qr_primary true moves the QR-payment flag to this account (400 if it yields no valid IBAN); false/omitted leaves it alone.
+// @Description  Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send "" to clear. is_qr_primary true moves the QR-payment flag to this account (400 if it isn't a CZK account or yields no valid IBAN); false/omitted leaves it alone.
 // @Tags         accounts
 // @Security     BearerAuth
 // @Accept       json
@@ -331,6 +331,11 @@ func UpdateBankAccount(pool *pgxpool.Pool, encryptionKey string) http.HandlerFun
 		}
 
 		if request.IsQRPrimary != nil && *request.IsQRPrimary && !account.IsQrPrimary {
+			// QR codes always ask for CZK (dues are CZK).
+			if account.Currency != "CZK" {
+				writeError(w, http.StatusBadRequest, "cannot use this account for QR payments: it is not a CZK account")
+				return
+			}
 			if _, err := spd.AccountIBAN(account.Iban, account.FioAccountID); err != nil {
 				writeError(w, http.StatusBadRequest, "cannot use this account for QR payments: "+err.Error())
 				return
