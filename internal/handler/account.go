@@ -17,6 +17,7 @@ import (
 
 	"github.com/kubik/bank-system/internal/db"
 	"github.com/kubik/bank-system/internal/processing"
+	"github.com/kubik/bank-system/internal/spd"
 	"github.com/kubik/bank-system/internal/syncjob"
 )
 
@@ -97,6 +98,11 @@ type updateBankAccountRequest struct {
 	// or "" clears it, any other value replaces it. The frontend always sends
 	// the field's current value rather than treating omission as "unchanged".
 	Color *string `json:"color"`
+	// IsQRPrimary true makes this the account whose IBAN goes into members'
+	// QR payment codes, taking the flag off whichever account held it. false
+	// or omitted leaves the flag alone — it moves by being set on another
+	// account, never cleared, so QR codes always have an account.
+	IsQRPrimary *bool `json:"is_qr_primary"`
 }
 
 type bankAccountResponse struct {
@@ -114,6 +120,9 @@ type bankAccountResponse struct {
 	BalanceAsOf *string `json:"balance_as_of"`
 	// Color is nil when unset — optional, purely presentational.
 	Color *string `json:"color"`
+	// IsQRPrimary marks the one account whose IBAN goes into members' QR
+	// payment codes (see updateBankAccountRequest.IsQRPrimary).
+	IsQRPrimary bool `json:"is_qr_primary"`
 }
 
 // ListBankAccounts handles GET /account — lists registered bank accounts for
@@ -151,6 +160,7 @@ func ListBankAccounts(queries *db.Queries) http.HandlerFunc {
 				Balance:      numericToStringPtr(account.Balance),
 				BalanceAsOf:  timestamptzToStringPtr(account.BalanceAsOf),
 				Color:        account.Color,
+				IsQRPrimary:  account.IsQrPrimary,
 			}
 		}
 		writeJSON(w, http.StatusOK, response)
@@ -249,7 +259,7 @@ func CreateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 // fio_account_id/iban/currency aren't here.
 //
 // @Summary      Update a bank account's label and/or Fio token
-// @Description  Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send "" to clear.
+// @Description  Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send "" to clear. is_qr_primary true moves the QR-payment flag to this account (400 if it yields no valid IBAN); false/omitted leaves it alone.
 // @Tags         accounts
 // @Security     BearerAuth
 // @Accept       json
@@ -260,7 +270,7 @@ func CreateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 // @Failure      400,401,403  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
 // @Router       /account/{id} [patch]
-func UpdateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFunc {
+func UpdateBankAccount(pool *pgxpool.Pool, encryptionKey string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseBankAccountID(r)
 		if !ok {
@@ -295,7 +305,17 @@ func UpdateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 			return
 		}
 
-		account, err := queries.UpdateBankAccount(r.Context(), db.UpdateBankAccountParams{
+		// One DB transaction so a refused QR-primary move leaves the rest of
+		// the edit unsaved too, rather than half-applying the request.
+		tx, err := pool.Begin(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to start transaction")
+			return
+		}
+		defer tx.Rollback(r.Context())
+		txQueries := db.New(tx)
+
+		account, err := txQueries.UpdateBankAccount(r.Context(), db.UpdateBankAccountParams{
 			ID:            id,
 			DisplayName:   request.DisplayName,
 			FioToken:      fioToken,
@@ -310,6 +330,29 @@ func UpdateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 			return
 		}
 
+		if request.IsQRPrimary != nil && *request.IsQRPrimary && !account.IsQrPrimary {
+			if _, err := spd.AccountIBAN(account.Iban, account.FioAccountID); err != nil {
+				writeError(w, http.StatusBadRequest, "cannot use this account for QR payments: "+err.Error())
+				return
+			}
+			// The partial unique index is checked per row, so the old holder
+			// is cleared before this account is set.
+			if err := txQueries.ClearQRPrimaryBankAccount(r.Context()); err != nil {
+				writeError(w, http.StatusInternalServerError, "failed to clear QR primary account")
+				return
+			}
+			if err := txQueries.SetQRPrimaryBankAccount(r.Context(), id); err != nil {
+				writeError(w, http.StatusInternalServerError, "failed to set QR primary account")
+				return
+			}
+			account.IsQrPrimary = true
+		}
+
+		if err := tx.Commit(r.Context()); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to commit")
+			return
+		}
+
 		writeJSON(w, http.StatusOK, bankAccountResponse{
 			ID:           account.ID,
 			FioAccountID: account.FioAccountID,
@@ -320,6 +363,7 @@ func UpdateBankAccount(queries *db.Queries, encryptionKey string) http.HandlerFu
 			HasToken:     account.HasToken,
 			IsActive:     true,
 			Color:        account.Color,
+			IsQRPrimary:  account.IsQrPrimary,
 		})
 	}
 }

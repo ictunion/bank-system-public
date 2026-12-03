@@ -73,6 +73,18 @@ func (q *Queries) CategoryHasChildren(ctx context.Context, id pgtype.UUID) (bool
 	return exists, err
 }
 
+const clearQRPrimaryBankAccount = `-- name: ClearQRPrimaryBankAccount :exec
+UPDATE bank_accounts SET is_qr_primary = false WHERE is_qr_primary
+`
+
+// First half of moving the QR-primary flag (see SetQRPrimaryBankAccount) —
+// the partial unique index is checked per row, so the old holder must be
+// cleared before the new one is set, both in one DB transaction.
+func (q *Queries) ClearQRPrimaryBankAccount(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearQRPrimaryBankAccount)
+	return err
+}
+
 const copyBudgetLineCategories = `-- name: CopyBudgetLineCategories :exec
 INSERT INTO budget_line_categories (budget_line_id, budget_year, category_id)
 SELECT new_line.id, new_line.budget_year, blc.category_id
@@ -499,7 +511,7 @@ func (q *Queries) CreateSyncOrcaRun(ctx context.Context) (SyncOrcaRun, error) {
 }
 
 const deleteBankAccount = `-- name: DeleteBankAccount :execrows
-UPDATE bank_accounts SET deleted_at = now()
+UPDATE bank_accounts SET deleted_at = now(), is_qr_primary = false
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -510,6 +522,8 @@ WHERE id = $1 AND deleted_at IS NULL
 // NULL in the WHERE guards against re-timestamping an already-deleted row;
 // :execrows lets handler.DeleteBankAccount tell "already gone" (0 rows) from
 // "deleted just now" (1 row) and return 404 vs 204 accordingly.
+// Also drops the QR-primary flag: a deleted account must never end up in a
+// member's QR payment code.
 func (q *Queries) DeleteBankAccount(ctx context.Context, id int32) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteBankAccount, id)
 	if err != nil {
@@ -1614,7 +1628,7 @@ const listBankAccounts = `-- name: ListBankAccounts :many
 SELECT id, fio_account_id, iban, currency, display_name, created_at,
        (fio_token_encrypted IS NOT NULL)::boolean AS has_token,
        (deleted_at IS NULL)::boolean AS is_active,
-       balance, balance_as_of, color
+       balance, balance_as_of, color, is_qr_primary
 FROM bank_accounts ORDER BY id
 `
 
@@ -1630,6 +1644,7 @@ type ListBankAccountsRow struct {
 	Balance      pgtype.Numeric     `json:"balance"`
 	BalanceAsOf  pgtype.Timestamptz `json:"balance_as_of"`
 	Color        *string            `json:"color"`
+	IsQrPrimary  bool               `json:"is_qr_primary"`
 }
 
 // Admin-facing list (GET /account) — deliberately excludes the Fio token.
@@ -1662,6 +1677,7 @@ func (q *Queries) ListBankAccounts(ctx context.Context) ([]ListBankAccountsRow, 
 			&i.Balance,
 			&i.BalanceAsOf,
 			&i.Color,
+			&i.IsQrPrimary,
 		); err != nil {
 			return nil, err
 		}
@@ -3150,6 +3166,19 @@ func (q *Queries) ReapplyCategorization(ctx context.Context, arg ReapplyCategori
 	return result.RowsAffected(), nil
 }
 
+const setQRPrimaryBankAccount = `-- name: SetQRPrimaryBankAccount :exec
+UPDATE bank_accounts SET is_qr_primary = true
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// Marks the account whose IBAN goes into members' QR payment codes. Called
+// by PATCH /account/{id} right after UpdateBankAccount found the (active)
+// account, in the same DB transaction.
+func (q *Queries) SetQRPrimaryBankAccount(ctx context.Context, id int32) error {
+	_, err := q.db.Exec(ctx, setQRPrimaryBankAccount, id)
+	return err
+}
+
 const syncDefaultPaymentIdentifierValidTo = `-- name: SyncDefaultPaymentIdentifierValidTo :exec
 UPDATE member_payment_identifiers
 SET valid_to = $1
@@ -3209,7 +3238,7 @@ SET display_name = $1,
     END
 WHERE id = $5 AND deleted_at IS NULL
 RETURNING id, fio_account_id, iban, currency, display_name, created_at, color,
-          (fio_token_encrypted IS NOT NULL)::boolean AS has_token
+          (fio_token_encrypted IS NOT NULL)::boolean AS has_token, is_qr_primary
 `
 
 type UpdateBankAccountParams struct {
@@ -3229,6 +3258,7 @@ type UpdateBankAccountRow struct {
 	CreatedAt    time.Time `json:"created_at"`
 	Color        *string   `json:"color"`
 	HasToken     bool      `json:"has_token"`
+	IsQrPrimary  bool      `json:"is_qr_primary"`
 }
 
 // fio_account_id/iban/currency are properties of the real Fio account, not
@@ -3261,6 +3291,7 @@ func (q *Queries) UpdateBankAccount(ctx context.Context, arg UpdateBankAccountPa
 		&i.CreatedAt,
 		&i.Color,
 		&i.HasToken,
+		&i.IsQrPrimary,
 	)
 	return i, err
 }

@@ -92,6 +92,10 @@ what the member last paid.
 
 ## Step 2: Mark the primary account for QR codes
 
+**Done:** `bank_accounts.is_qr_primary`, `PATCH /account/{id}` with `is_qr_primary: true`, a checkbox in the edit dialog
+on the Bank Accounts tab, IBAN via `spd.AccountIBAN` (stored IBAN, else derived
+with Fio's bank code 2010). Reading the flagged account is left to step 4.
+
 The bank-system already stores the union's bank accounts in its database. Add
 a flag that marks which one goes into `ACC`:
 

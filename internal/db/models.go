@@ -35,6 +35,7 @@ type BankAccount struct {
 	Balance           pgtype.Numeric     `json:"balance"`
 	BalanceAsOf       pgtype.Timestamptz `json:"balance_as_of"`
 	Color             *string            `json:"color"`
+	IsQrPrimary       bool               `json:"is_qr_primary"`
 }
 
 type Budget struct {

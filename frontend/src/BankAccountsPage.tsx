@@ -13,7 +13,7 @@ import {
 } from './api/bankAccounts'
 import { Overlay } from './Overlay'
 
-const COLUMNS = ['', 'Fio account', 'Name', 'Currency', 'Balance', 'IBAN', 'Token', 'Created', ''] as const
+const COLUMNS = ['', 'Fio account', 'Name', 'Currency', 'Balance', 'IBAN', 'QR payments', 'Token', 'Created', ''] as const
 
 // Same approach as BudgetPage's formatAmount — Intl currency formatting with
 // a plain-number fallback for a currency code Intl doesn't recognize.
@@ -171,6 +171,9 @@ function BankAccountRow({
         {account.balance == null ? '—' : formatAmount(account.balance, account.currency)}
       </td>
       <td style={cell}>{account.iban ?? '—'}</td>
+      <td style={cell} title={account.is_qr_primary ? 'This account goes into members’ QR payment codes' : undefined}>
+        {account.is_qr_primary ? '✓ Used' : ''}
+      </td>
       <td style={cell}>{account.has_token ? 'Set' : 'Not set'}</td>
       <td style={cell}>{account.created_at.slice(0, 10)}</td>
       <td style={{ ...td, whiteSpace: 'normal' }}>
@@ -407,6 +410,7 @@ function EditBankAccountDialog({ account, onClose }: { account: BankAccount; onC
   const [displayName, setDisplayName] = useState(account.display_name)
   const [fioToken, setFioToken] = useState('')
   const [color, setColor] = useState(account.color ?? '')
+  const [qrPrimary, setQrPrimary] = useState(account.is_qr_primary)
 
   const update = useMutation({
     mutationFn: () =>
@@ -414,6 +418,7 @@ function EditBankAccountDialog({ account, onClose }: { account: BankAccount; onC
         display_name: displayName,
         fio_token: fioToken.trim() || undefined,
         color: color.trim() || undefined,
+        is_qr_primary: qrPrimary && !account.is_qr_primary ? true : undefined,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['bank-accounts'] })
@@ -466,6 +471,25 @@ function EditBankAccountDialog({ account, onClose }: { account: BankAccount; onC
           </div>
         </label>
         {!colorValid && <p style={{ color: '#b00', fontSize: '0.8rem' }}>Must look like #3366cc</p>}
+
+        {/* The flag moves to another account, it's never cleared — so the
+            current holder's box is checked and locked. */}
+        <label
+          style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.75rem' }}
+          title={
+            account.is_qr_primary
+              ? 'To use another account, edit that account instead'
+              : 'Replaces the account currently used in members’ QR payment codes'
+          }
+        >
+          <input
+            type="checkbox"
+            checked={qrPrimary}
+            disabled={account.is_qr_primary}
+            onChange={(e) => setQrPrimary(e.target.checked)}
+          />
+          Use for members’ QR payment codes
+        </label>
 
         {update.error && <p style={{ color: '#b00' }}>{errMessage(update.error)}</p>}
 

@@ -22,6 +22,10 @@ type Querier interface {
 	AssignTransactionToMember(ctx context.Context, arg AssignTransactionToMemberParams) (int64, error)
 	CategoryExists(ctx context.Context, id pgtype.UUID) (bool, error)
 	CategoryHasChildren(ctx context.Context, id pgtype.UUID) (bool, error)
+	// First half of moving the QR-primary flag (see SetQRPrimaryBankAccount) —
+	// the partial unique index is checked per row, so the old holder must be
+	// cleared before the new one is set, both in one DB transaction.
+	ClearQRPrimaryBankAccount(ctx context.Context) error
 	// After CopyBudgetLines: copies the category mappings, matching old and new
 	// lines by name (unique within a year).
 	CopyBudgetLineCategories(ctx context.Context, arg CopyBudgetLineCategoriesParams) error
@@ -74,6 +78,8 @@ type Querier interface {
 	// NULL in the WHERE guards against re-timestamping an already-deleted row;
 	// :execrows lets handler.DeleteBankAccount tell "already gone" (0 rows) from
 	// "deleted just now" (1 row) and return 404 vs 204 accordingly.
+	// Also drops the QR-primary flag: a deleted account must never end up in a
+	// member's QR payment code.
 	DeleteBankAccount(ctx context.Context, id int32) (int64, error)
 	// Cascades to budget_lines, budget_line_categories and budget_auditor_reports.
 	DeleteBudget(ctx context.Context, year int32) (int64, error)
@@ -361,6 +367,10 @@ type Querier interface {
 	// admin edit landing between ListReapplyCandidates and this update wins (0
 	// rows). Leaves admin_comment alone — not part of categorization.
 	ReapplyCategorization(ctx context.Context, arg ReapplyCategorizationParams) (int64, error)
+	// Marks the account whose IBAN goes into members' QR payment codes. Called
+	// by PATCH /account/{id} right after UpdateBankAccount found the (active)
+	// account, in the same DB transaction.
+	SetQRPrimaryBankAccount(ctx context.Context, id int32) error
 	// Only for a member whose fee_start_date is null in Orca (UpsertDefaultPaymentIdentifier
 	// is skipped then): still mirrors fee_stop_date onto an already-existing
 	// default row's valid_to. No-op for members with no default row. The IS

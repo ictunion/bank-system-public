@@ -15,6 +15,8 @@ export interface BankAccount {
   balance_as_of: string | null
   /** #RRGGBB, null if unset — optional, purely presentational */
   color: string | null
+  /** the one account whose IBAN goes into members' QR payment codes */
+  is_qr_primary: boolean
 }
 
 export interface CreateBankAccountPayload {
@@ -35,6 +37,9 @@ export interface UpdateBankAccountPayload {
   display_name: string
   fio_token?: string
   color?: string
+  /** true moves the QR-payment flag to this account (400 if it yields no
+   * valid IBAN); false/omitted leaves the flag alone */
+  is_qr_primary?: boolean
 }
 
 export function fetchBankAccounts(): Promise<BankAccount[]> {

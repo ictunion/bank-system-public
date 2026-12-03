@@ -124,14 +124,15 @@ func TestCreateBankAccount_DuplicateFioAccountID(t *testing.T) {
 }
 
 func TestUpdateBankAccount(t *testing.T) {
-	queries := dbtest.Tx(t)
+	pool := dbtest.Pool(t)
+	queries := db.New(pool)
 	created := createTestBankAccount(t, queries, "2000111111")
 
 	body := `{"display_name":"Renamed"}`
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/account/x", strings.NewReader(body))
 	request.SetPathValue("id", itoa(created.ID))
-	UpdateBankAccount(queries, testEncryptionKey)(recorder, request)
+	UpdateBankAccount(pool, testEncryptionKey)(recorder, request)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body)
@@ -149,13 +150,13 @@ func TestUpdateBankAccount(t *testing.T) {
 }
 
 func TestUpdateBankAccount_NotFound(t *testing.T) {
-	queries := dbtest.Tx(t)
+	pool := dbtest.Pool(t)
 
 	body := `{"display_name":"Renamed"}`
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/account/999999", strings.NewReader(body))
 	request.SetPathValue("id", "999999")
-	UpdateBankAccount(queries, testEncryptionKey)(recorder, request)
+	UpdateBankAccount(pool, testEncryptionKey)(recorder, request)
 
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want %d, body = %s", recorder.Code, http.StatusNotFound, recorder.Body)
@@ -163,7 +164,8 @@ func TestUpdateBankAccount_NotFound(t *testing.T) {
 }
 
 func TestUpdateBankAccount_Validation(t *testing.T) {
-	queries := dbtest.Tx(t)
+	pool := dbtest.Pool(t)
+	queries := db.New(pool)
 	created := createTestBankAccount(t, queries, "2000222222")
 
 	tests := []struct {
@@ -178,7 +180,7 @@ func TestUpdateBankAccount_Validation(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(http.MethodPatch, "/account/x", strings.NewReader(tt.body))
 			request.SetPathValue("id", itoa(created.ID))
-			UpdateBankAccount(queries, testEncryptionKey)(recorder, request)
+			UpdateBankAccount(pool, testEncryptionKey)(recorder, request)
 			if recorder.Code != http.StatusBadRequest {
 				t.Errorf("status = %d, want %d, body = %s", recorder.Code, http.StatusBadRequest, recorder.Body)
 			}

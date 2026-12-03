@@ -11,7 +11,7 @@
 SELECT id, fio_account_id, iban, currency, display_name, created_at,
        (fio_token_encrypted IS NOT NULL)::boolean AS has_token,
        (deleted_at IS NULL)::boolean AS is_active,
-       balance, balance_as_of, color
+       balance, balance_as_of, color, is_qr_primary
 FROM bank_accounts ORDER BY id;
 
 -- name: ListActiveBankAccountNumbers :many
@@ -114,7 +114,7 @@ SET display_name = sqlc.arg(display_name),
     END
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING id, fio_account_id, iban, currency, display_name, created_at, color,
-          (fio_token_encrypted IS NOT NULL)::boolean AS has_token;
+          (fio_token_encrypted IS NOT NULL)::boolean AS has_token, is_qr_primary;
 
 -- name: DeleteBankAccount :execrows
 -- Soft delete: raw_transactions/sync_fio_runs reference bank_accounts.id with
@@ -124,7 +124,22 @@ RETURNING id, fio_account_id, iban, currency, display_name, created_at, color,
 -- NULL in the WHERE guards against re-timestamping an already-deleted row;
 -- :execrows lets handler.DeleteBankAccount tell "already gone" (0 rows) from
 -- "deleted just now" (1 row) and return 404 vs 204 accordingly.
-UPDATE bank_accounts SET deleted_at = now()
+-- Also drops the QR-primary flag: a deleted account must never end up in a
+-- member's QR payment code.
+UPDATE bank_accounts SET deleted_at = now(), is_qr_primary = false
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
+
+-- name: ClearQRPrimaryBankAccount :exec
+-- First half of moving the QR-primary flag (see SetQRPrimaryBankAccount) —
+-- the partial unique index is checked per row, so the old holder must be
+-- cleared before the new one is set, both in one DB transaction.
+UPDATE bank_accounts SET is_qr_primary = false WHERE is_qr_primary;
+
+-- name: SetQRPrimaryBankAccount :exec
+-- Marks the account whose IBAN goes into members' QR payment codes. Called
+-- by PATCH /account/{id} right after UpdateBankAccount found the (active)
+-- account, in the same DB transaction.
+UPDATE bank_accounts SET is_qr_primary = true
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: ListEventLogs :many

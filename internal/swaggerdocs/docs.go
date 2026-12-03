@@ -203,7 +203,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send \"\" to clear.",
+                "description": "Requires the manage-bank-accounts role. fio_account_id/iban/currency are Fio-assigned and not editable here. color is optional (#RRGGBB), full overwrite — omit or send \"\" to clear. is_qr_primary true moves the QR-payment flag to this account (400 if it yields no valid IBAN); false/omitted leaves it alone.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3492,6 +3492,10 @@ const docTemplate = `{
                 },
                 "is_active": {
                     "type": "boolean"
+                },
+                "is_qr_primary": {
+                    "description": "IsQRPrimary marks the one account whose IBAN goes into members' QR\npayment codes (see updateBankAccountRequest.IsQRPrimary).",
+                    "type": "boolean"
                 }
             }
         },
@@ -4292,6 +4296,10 @@ const docTemplate = `{
                 },
                 "fio_token": {
                     "type": "string"
+                },
+                "is_qr_primary": {
+                    "description": "IsQRPrimary true makes this the account whose IBAN goes into members'\nQR payment codes, taking the flag off whichever account held it. false\nor omitted leaves the flag alone — it moves by being set on another\naccount, never cleared, so QR codes always have an account.",
+                    "type": "boolean"
                 }
             }
         },

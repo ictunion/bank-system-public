@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kubik/bank-system/internal/db"
 	"github.com/kubik/bank-system/internal/dbtest"
@@ -212,5 +215,74 @@ func TestTriggerFioSync_Success(t *testing.T) {
 		if r.FioTransactionID == 88001 {
 			t.Errorf("raw_transactions: fio_transaction_id=88001 still unprocessed after sync")
 		}
+	}
+}
+
+// setQRPrimary sends PATCH /account/{id} with is_qr_primary true and returns
+// the status code.
+func setQRPrimary(t *testing.T, pool *pgxpool.Pool, id int32) int {
+	t.Helper()
+	body := `{"display_name":"QR account","is_qr_primary":true}`
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPatch, "/account/"+itoa(id), strings.NewReader(body))
+	request.SetPathValue("id", itoa(id))
+	UpdateBankAccount(pool, testEncryptionKey)(recorder, request)
+	return recorder.Code
+}
+
+// qrPrimaryIDs lists the ids of every account holding the QR-primary flag.
+func qrPrimaryIDs(t *testing.T, queries *db.Queries) []int32 {
+	t.Helper()
+	accounts, err := queries.ListBankAccounts(context.Background())
+	if err != nil {
+		t.Fatalf("ListBankAccounts: %v", err)
+	}
+	var ids []int32
+	for _, account := range accounts {
+		if account.IsQrPrimary {
+			ids = append(ids, account.ID)
+		}
+	}
+	return ids
+}
+
+func TestUpdateBankAccount_QRPrimary(t *testing.T) {
+	pool := dbtest.Pool(t)
+	queries := db.New(pool)
+	first := seedBankAccount(t, queries, "9300000020")
+	second := seedBankAccount(t, queries, "9300000021")
+	notCzech := seedBankAccount(t, queries, "NOT-A-CZECH-NUMBER")
+	deleted := seedBankAccount(t, queries, "9300000022")
+	if _, err := queries.DeleteBankAccount(context.Background(), deleted.ID); err != nil {
+		t.Fatalf("DeleteBankAccount: %v", err)
+	}
+
+	steps := []struct {
+		name       string
+		id         int32
+		wantStatus int
+		wantIDs    []int32
+	}{
+		{"first account takes the flag", first.ID, http.StatusOK, []int32{first.ID}},
+		{"setting it again is a no-op", first.ID, http.StatusOK, []int32{first.ID}},
+		{"second account takes it over", second.ID, http.StatusOK, []int32{second.ID}},
+		{"account without a derivable IBAN is refused, flag stays", notCzech.ID, http.StatusBadRequest, []int32{second.ID}},
+		{"soft-deleted account is not found, flag stays", deleted.ID, http.StatusNotFound, []int32{second.ID}},
+		{"unknown account is not found, flag stays", 999999, http.StatusNotFound, []int32{second.ID}},
+	}
+	for _, step := range steps {
+		if got := setQRPrimary(t, pool, step.id); got != step.wantStatus {
+			t.Errorf("%s: status = %d, want %d", step.name, got, step.wantStatus)
+		}
+		if got := qrPrimaryIDs(t, queries); !slices.Equal(got, step.wantIDs) {
+			t.Errorf("%s: QR primary ids = %v, want %v", step.name, got, step.wantIDs)
+		}
+	}
+
+	if _, err := queries.DeleteBankAccount(context.Background(), second.ID); err != nil {
+		t.Fatalf("DeleteBankAccount: %v", err)
+	}
+	if got := qrPrimaryIDs(t, queries); len(got) != 0 {
+		t.Errorf("after deleting the QR primary account: QR primary ids = %v, want none", got)
 	}
 }

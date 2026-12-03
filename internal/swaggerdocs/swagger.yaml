@@ -91,6 +91,11 @@ definitions:
         type: integer
       is_active:
         type: boolean
+      is_qr_primary:
+        description: |-
+          IsQRPrimary marks the one account whose IBAN goes into members' QR
+          payment codes (see updateBankAccountRequest.IsQRPrimary).
+        type: boolean
     type: object
   handler.budgetLineRequest:
     properties:
@@ -659,6 +664,13 @@ definitions:
         type: string
       fio_token:
         type: string
+      is_qr_primary:
+        description: |-
+          IsQRPrimary true makes this the account whose IBAN goes into members'
+          QR payment codes, taking the flag off whichever account held it. false
+          or omitted leaves the flag alone — it moves by being set on another
+          account, never cleared, so QR codes always have an account.
+        type: boolean
     type: object
   handler.updateBudgetRequest:
     properties:
@@ -831,7 +843,9 @@ paths:
       - application/json
       description: Requires the manage-bank-accounts role. fio_account_id/iban/currency
         are Fio-assigned and not editable here. color is optional (#RRGGBB), full
-        overwrite — omit or send "" to clear.
+        overwrite — omit or send "" to clear. is_qr_primary true moves the QR-payment
+        flag to this account (400 if it yields no valid IBAN); false/omitted leaves
+        it alone.
       parameters:
       - description: Bank account ID
         in: path

@@ -321,7 +321,10 @@ func seedBankAccount(requestContext context.Context, queries *db.Queries, encryp
 	}
 
 	account, err := queries.CreateBankAccount(requestContext, db.CreateBankAccountParams{
-		FioAccountID:  seedFioAccountID,
+		FioAccountID: seedFioAccountID,
+		// Made-up but checksum-valid, so QR payment codes work in local dev
+		// (the fixture account number can't be turned into an IBAN).
+		Iban:          new("CZ6320100000002900000001"),
 		Currency:      "CZK",
 		DisplayName:   "Seed Fixture Account (not a real Fio account)",
 		FioToken:      "seed-fixture-token-never-used",

@@ -140,7 +140,7 @@ func main() {
 
 	api.HandleFunc("GET /account", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.ListBankAccounts(db.New(pool))))
 	api.HandleFunc("POST /account", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.CreateBankAccount(db.New(pool), appConfig.BankTokenEncryptionKey)))
-	api.HandleFunc("PATCH /account/{id}", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.UpdateBankAccount(db.New(pool), appConfig.BankTokenEncryptionKey)))
+	api.HandleFunc("PATCH /account/{id}", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.UpdateBankAccount(pool, appConfig.BankTokenEncryptionKey)))
 	api.HandleFunc("DELETE /account/{id}", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.DeleteBankAccount(db.New(pool))))
 	api.HandleFunc("POST /account/{id}/sync", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.TriggerFioSync(pool, appConfig.FioAPIURL, appConfig.BankTokenEncryptionKey, appConfig.Debug)))
 	api.HandleFunc("POST /account/{id}/backfill", handler.RequireRole(keycloakProvider, keycloak.RoleManageBankAccounts, handler.BackfillAccount(pool, appConfig.FioAPIURL, appConfig.BankTokenEncryptionKey, appConfig.Debug)))
