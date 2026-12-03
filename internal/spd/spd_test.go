@@ -19,20 +19,20 @@ func TestBuild(t *testing.T) {
 	}{
 		{
 			name: "missing dues", iban: iban, amount: 1200, memberNumber: 42,
-			want: "SPD*1.0*ACC:CZ6508000000192000145399*AM:1200.00*CC:CZK*X-VS:42*X-KS:4710*MSG:CLENSKE PRISPEVKY",
+			want: "SPD*1.0*ACC:CZ6508000000192000145399*AM:1200.00*CC:CZK*X-VS:42*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES",
 		},
 		{
 			name: "standing order", iban: iban, amount: 238, memberNumber: 42,
 			standingOrderStart: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC),
-			want:               "SPD*1.0*ACC:CZ6508000000192000145399*AM:238.00*CC:CZK*X-VS:42*X-KS:4710*MSG:CLENSKE PRISPEVKY*DT:20261215*FRQ:1M",
+			want:               "SPD*1.0*ACC:CZ6508000000192000145399*AM:238.00*CC:CZK*X-VS:42*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES*DT:20261215*FRQ:1M",
 		},
 		{
 			name: "reduced rate", iban: iban, amount: 25, memberNumber: 1234567890,
-			want: "SPD*1.0*ACC:CZ6508000000192000145399*AM:25.00*CC:CZK*X-VS:1234567890*X-KS:4710*MSG:CLENSKE PRISPEVKY",
+			want: "SPD*1.0*ACC:CZ6508000000192000145399*AM:25.00*CC:CZK*X-VS:1234567890*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES",
 		},
 		{
 			name: "largest amount", iban: iban, amount: 9_999_999, memberNumber: 1,
-			want: "SPD*1.0*ACC:CZ6508000000192000145399*AM:9999999.00*CC:CZK*X-VS:1*X-KS:4710*MSG:CLENSKE PRISPEVKY",
+			want: "SPD*1.0*ACC:CZ6508000000192000145399*AM:9999999.00*CC:CZK*X-VS:1*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES",
 		},
 		{name: "zero amount", iban: iban, amount: 0, memberNumber: 42, wantErr: true},
 		{name: "amount too large", iban: iban, amount: 10_000_000, memberNumber: 42, wantErr: true},
@@ -50,19 +50,9 @@ func TestBuild(t *testing.T) {
 }
 
 func TestNextStandingOrderDate(t *testing.T) {
-	tests := []struct {
-		today, want string
-	}{
-		{"2027-01-01", "2027-02-15"},
-		{"2027-01-14", "2027-02-15"},
-		{"2027-01-31", "2027-02-15"},
-		{"2026-12-03", "2027-01-15"},
-		{"2026-12-31", "2027-01-15"},
-	}
-	for _, test := range tests {
-		today, _ := time.Parse(time.DateOnly, test.today)
-		if got := NextStandingOrderDate(today).Format(time.DateOnly); got != test.want {
-			t.Errorf("NextStandingOrderDate(%s) = %s, want %s", test.today, got, test.want)
-		}
+	today := time.Date(2027, 1, 14, 18, 30, 0, 0, time.UTC)
+	want := time.Date(2027, 1, 14, 0, 0, 0, 0, time.UTC)
+	if got := NextStandingOrderDate(today); !got.Equal(want) {
+		t.Errorf("NextStandingOrderDate(%s) = %s, want %s", today, got, want)
 	}
 }

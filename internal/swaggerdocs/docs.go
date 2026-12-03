@@ -2459,6 +2459,92 @@ const docTemplate = `{
                 }
             }
         },
+        "/payments/{member_number}/qr": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires payment-history (any member) or view-workplace-payment-history (own workplace's members only). type=missing-dues: one payment of everything owed (404 if nothing is owed). type=standing-order: monthly fee, starting today.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Get a QR payment string for a member's dues",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Member number",
+                        "name": "member_number",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "missing-dues or standing-order",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.qrPaymentResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "unknown member, or nothing owed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "no bank account marked for QR payments",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/payments/{member_number}/waive": {
             "post": {
                 "security": [
@@ -4067,6 +4153,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "action": {
+                    "type": "string"
+                }
+            }
+        },
+        "handler.qrPaymentResponse": {
+            "type": "object",
+            "properties": {
+                "spd": {
+                    "description": "SPD is the \"QR Platba\" string to encode into the QR code as is.",
                     "type": "string"
                 }
             }

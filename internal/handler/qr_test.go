@@ -1,0 +1,174 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/kubik/bank-system/internal/db"
+	"github.com/kubik/bank-system/internal/dbtest"
+	"github.com/kubik/bank-system/internal/dues"
+	"github.com/kubik/bank-system/internal/keycloak"
+	"github.com/kubik/bank-system/internal/keycloaktest"
+	"github.com/kubik/bank-system/internal/spd"
+)
+
+var qrTestRates = dues.Rates{Full: 340, Reduced70: 238, Reduced10: 50}
+
+// IBAN derived from the QR fixture account's number 9300000030 (bank code 2010).
+const qrTestIBAN = "CZ5920100000009300000030"
+
+// seedQRAccount creates a bank account and marks it for QR payments.
+func seedQRAccount(t *testing.T, queries *db.Queries) {
+	t.Helper()
+	account := seedBankAccount(t, queries, "9300000030")
+	if err := queries.SetQRPrimaryBankAccount(context.Background(), account.ID); err != nil {
+		t.Fatalf("SetQRPrimaryBankAccount: %v", err)
+	}
+}
+
+// seedOwingMember creates a member liable since the start of the month three
+// months ago: two months are past their grace period (both after June 2026,
+// so at the full rate with no payments) and nothing is paid.
+func seedOwingMember(t *testing.T, queries *db.Queries, memberNumber int32, workplaceSub string) {
+	t.Helper()
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month()-3, 1, 0, 0, 0, 0, time.UTC)
+	params := db.UpsertMemberParams{
+		MemberNumber: memberNumber,
+		FeeStartDate: pgtype.Date{Time: start, Valid: true},
+		Active:       true,
+	}
+	if workplaceSub != "" {
+		if err := params.WorkplaceExecutiveCommitteeSub.Scan(workplaceSub); err != nil {
+			t.Fatalf("parsing workplace sub: %v", err)
+		}
+	}
+	if err := queries.UpsertMember(context.Background(), params); err != nil {
+		t.Fatalf("UpsertMember: %v", err)
+	}
+}
+
+func requestQR(t *testing.T, provider *keycloaktest.Provider, queries *db.Queries, claims *keycloak.Claims, memberNumber int32, query string) *httptest.ResponseRecorder {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/payments/x/qr"+query, nil)
+	request = request.WithContext(withClaims(request.Context(), claims, "fake-token"))
+	request.SetPathValue("member_number", itoa(memberNumber))
+	PaymentQR(provider.Provider, queries, qrTestRates)(recorder, request)
+	return recorder
+}
+
+func decodeQR(t *testing.T, recorder *httptest.ResponseRecorder) string {
+	t.Helper()
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body = %s", recorder.Code, recorder.Body)
+	}
+	var got qrPaymentResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	return got.SPD
+}
+
+func TestPaymentQR_MissingDues(t *testing.T) {
+	queries := dbtest.Tx(t)
+	provider := keycloaktest.New(t)
+	seedQRAccount(t, queries)
+	seedOwingMember(t, queries, 900501, "")
+
+	got := decodeQR(t, requestQR(t, provider, queries, adminClaims(), 900501, "?type=missing-dues"))
+	want := "SPD*1.0*ACC:" + qrTestIBAN + "*AM:680.00*CC:CZK*X-VS:900501*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES"
+	if got != want {
+		t.Errorf("spd = %q, want %q", got, want)
+	}
+}
+
+func TestPaymentQR_StandingOrder(t *testing.T) {
+	queries := dbtest.Tx(t)
+	provider := keycloaktest.New(t)
+	seedQRAccount(t, queries)
+	seedOwingMember(t, queries, 900502, "")
+
+	got := decodeQR(t, requestQR(t, provider, queries, adminClaims(), 900502, "?type=standing-order"))
+	firstPayment := spd.NextStandingOrderDate(time.Now().In(pragueLocation)).Format("20060102")
+	want := "SPD*1.0*ACC:" + qrTestIBAN + "*AM:340.00*CC:CZK*X-VS:900502*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES*DT:" + firstPayment + "*FRQ:1M"
+	if got != want {
+		t.Errorf("spd = %q, want %q", got, want)
+	}
+}
+
+func TestPaymentQR_NothingOwed(t *testing.T) {
+	queries := dbtest.Tx(t)
+	provider := keycloaktest.New(t)
+	seedQRAccount(t, queries)
+	seedMember(t, queries, 900503, nil) // not yet liable
+
+	if recorder := requestQR(t, provider, queries, adminClaims(), 900503, "?type=missing-dues"); recorder.Code != http.StatusNotFound {
+		t.Errorf("missing-dues: status = %d, want 404, body = %s", recorder.Code, recorder.Body)
+	}
+	// A standing order still makes sense for someone who owes nothing.
+	decodeQR(t, requestQR(t, provider, queries, adminClaims(), 900503, "?type=standing-order"))
+}
+
+func TestPaymentQR_Errors(t *testing.T) {
+	tests := []struct {
+		name         string
+		seedAccount  bool
+		memberNumber int32
+		query        string
+		wantStatus   int
+	}{
+		{"missing type", true, 900504, "", http.StatusBadRequest},
+		{"unknown type", true, 900504, "?type=everything", http.StatusBadRequest},
+		{"unknown member", true, 999999, "?type=standing-order", http.StatusNotFound},
+		{"no account marked for QR payments", false, 900504, "?type=standing-order", http.StatusInternalServerError},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			queries := dbtest.Tx(t)
+			provider := keycloaktest.New(t)
+			if test.seedAccount {
+				seedQRAccount(t, queries)
+			}
+			seedOwingMember(t, queries, 900504, "")
+
+			if recorder := requestQR(t, provider, queries, adminClaims(), test.memberNumber, test.query); recorder.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d, body = %s", recorder.Code, test.wantStatus, recorder.Body)
+			}
+		})
+	}
+}
+
+func TestPaymentQR_WorkplaceRep(t *testing.T) {
+	const workplaceSub = "77777777-7777-7777-7777-777777777777"
+	const otherWorkplaceSub = "88888888-8888-8888-8888-888888888888"
+
+	tests := []struct {
+		name          string
+		seedWorkplace string
+		wantStatus    int
+	}{
+		{"member of the rep's workplace", workplaceSub, http.StatusOK},
+		{"member of another workplace", otherWorkplaceSub, http.StatusForbidden},
+		{"member with no workplace", "", http.StatusForbidden},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			queries := dbtest.Tx(t)
+			provider := keycloaktest.New(t)
+			provider.SetGroups([]string{workplaceSub})
+			seedQRAccount(t, queries)
+			seedOwingMember(t, queries, 900505, test.seedWorkplace)
+
+			if recorder := requestQR(t, provider, queries, workplaceRepClaims(), 900505, "?type=missing-dues"); recorder.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d, body = %s", recorder.Code, test.wantStatus, recorder.Body)
+			}
+		})
+	}
+}

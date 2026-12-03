@@ -85,31 +85,44 @@ func PaymentHistory(provider *keycloak.Provider, queries *db.Queries) http.Handl
 			return
 		}
 
-		claims, ok := ClaimsFromContext(r.Context())
-		if !ok {
-			writeError(w, http.StatusInternalServerError, "missing token claims")
+		if !authorizeMemberAccess(w, r, provider, queries, int32(memberNumber)) {
 			return
-		}
-
-		if !provider.HasRole(claims, keycloak.RolePaymentHistory) {
-			token, ok := TokenFromContext(r.Context())
-			if !ok {
-				writeError(w, http.StatusInternalServerError, "missing token")
-				return
-			}
-			allowed, err := memberInCallerWorkplace(r, provider, queries, token, int32(memberNumber))
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "failed to check member")
-				return
-			}
-			if !allowed {
-				writeError(w, http.StatusForbidden, "not authorized")
-				return
-			}
 		}
 
 		writePaymentHistory(w, r, queries, int32(memberNumber))
 	}
+}
+
+// authorizeMemberAccess is the per-member access check behind
+// RequireAnyRole(RolePaymentHistory, RoleViewWorkplacePaymentHistory): an
+// admin (RolePaymentHistory) may see any member, a workplace rep only a member
+// of their own workplace (memberInCallerWorkplace). Writes the error response
+// and returns false when access is refused.
+func authorizeMemberAccess(w http.ResponseWriter, r *http.Request, provider *keycloak.Provider, queries *db.Queries, memberNumber int32) bool {
+	claims, ok := ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "missing token claims")
+		return false
+	}
+	if provider.HasRole(claims, keycloak.RolePaymentHistory) {
+		return true
+	}
+
+	token, ok := TokenFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "missing token")
+		return false
+	}
+	allowed, err := memberInCallerWorkplace(r, provider, queries, token, memberNumber)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to check member")
+		return false
+	}
+	if !allowed {
+		writeError(w, http.StatusForbidden, "not authorized")
+		return false
+	}
+	return true
 }
 
 // memberInCallerWorkplace reports whether memberNumber's

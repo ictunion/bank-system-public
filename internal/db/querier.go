@@ -180,6 +180,10 @@ type Querier interface {
 	// here, so the fixed id lives in one place.
 	GetPaymentStats(ctx context.Context, membershipFeeCategoryID pgtype.UUID) (GetPaymentStatsRow, error)
 	GetPaymentWaiver(ctx context.Context, arg GetPaymentWaiverParams) (GetPaymentWaiverRow, error)
+	// The account whose IBAN goes into members' QR payment codes. No row = none
+	// marked (GET /payments/{member_number}/qr fails rather than build a code
+	// without an account).
+	GetQRPrimaryBankAccount(ctx context.Context) (GetQRPrimaryBankAccountRow, error)
 	// Backs the Budget page's "Current Balance" figure (GET
 	// /transactions/summary) — summed across every non-soft-deleted account,
 	// grouped by currency (don't assume single-currency, same as

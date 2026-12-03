@@ -17,15 +17,11 @@ const (
 // the decimal dot).
 const maxAmount = 9_999_999
 
-// standingOrderDay is the day of the month standing orders are paid on.
-const standingOrderDay = 15
-
-// NextStandingOrderDate returns standingOrderDay of the month after today's.
-// Dues are paid a month in arrears: a member joining in January first pays in
-// February, for January.
+// NextStandingOrderDate returns the first payment date of a standing order
+// set up today: today itself (the date only). The one place to change if
+// standing orders should start on a fixed day of the month instead.
 func NextStandingOrderDate(today time.Time) time.Time {
-	// time.Date normalizes month 13 to January of the next year.
-	return time.Date(today.Year(), today.Month()+1, standingOrderDay, 0, 0, 0, 0, today.Location())
+	return time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
 }
 
 // Build returns the "QR Platba" (Short Payment Descriptor) string for a

@@ -504,6 +504,12 @@ definitions:
       action:
         type: string
     type: object
+  handler.qrPaymentResponse:
+    properties:
+      spd:
+        description: SPD is the "QR Platba" string to encode into the QR code as is.
+        type: string
+    type: object
   handler.reapplyRuleRequest:
     properties:
       from:
@@ -2011,6 +2017,65 @@ paths:
       security:
       - BearerAuth: []
       summary: Get one member's payment history
+      tags:
+      - payments
+  /payments/{member_number}/qr:
+    get:
+      description: 'Requires payment-history (any member) or view-workplace-payment-history
+        (own workplace''s members only). type=missing-dues: one payment of everything
+        owed (404 if nothing is owed). type=standing-order: monthly fee, starting
+        today.'
+      parameters:
+      - description: Member number
+        in: path
+        name: member_number
+        required: true
+        type: integer
+      - description: missing-dues or standing-order
+        in: query
+        name: type
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.qrPaymentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: unknown member, or nothing owed
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: no bank account marked for QR payments
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Get a QR payment string for a member's dues
       tags:
       - payments
   /payments/{member_number}/waive:

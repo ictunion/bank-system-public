@@ -1168,6 +1168,25 @@ func (q *Queries) GetPaymentWaiver(ctx context.Context, arg GetPaymentWaiverPara
 	return i, err
 }
 
+const getQRPrimaryBankAccount = `-- name: GetQRPrimaryBankAccount :one
+SELECT fio_account_id, iban FROM bank_accounts WHERE is_qr_primary
+`
+
+type GetQRPrimaryBankAccountRow struct {
+	FioAccountID string  `json:"fio_account_id"`
+	Iban         *string `json:"iban"`
+}
+
+// The account whose IBAN goes into members' QR payment codes. No row = none
+// marked (GET /payments/{member_number}/qr fails rather than build a code
+// without an account).
+func (q *Queries) GetQRPrimaryBankAccount(ctx context.Context) (GetQRPrimaryBankAccountRow, error) {
+	row := q.db.QueryRow(ctx, getQRPrimaryBankAccount)
+	var i GetQRPrimaryBankAccountRow
+	err := row.Scan(&i.FioAccountID, &i.Iban)
+	return i, err
+}
+
 const getTotalBalance = `-- name: GetTotalBalance :many
 SELECT currency, COALESCE(SUM(balance), 0)::numeric AS total
 FROM bank_accounts

@@ -129,6 +129,12 @@ RETURNING id, fio_account_id, iban, currency, display_name, created_at, color,
 UPDATE bank_accounts SET deleted_at = now(), is_qr_primary = false
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
+-- name: GetQRPrimaryBankAccount :one
+-- The account whose IBAN goes into members' QR payment codes. No row = none
+-- marked (GET /payments/{member_number}/qr fails rather than build a code
+-- without an account).
+SELECT fio_account_id, iban FROM bank_accounts WHERE is_qr_primary;
+
 -- name: ClearQRPrimaryBankAccount :exec
 -- First half of moving the QR-primary flag (see SetQRPrimaryBankAccount) —
 -- the partial unique index is checked per row, so the old holder must be
