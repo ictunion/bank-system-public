@@ -337,6 +337,58 @@ WHERE member_number = sqlc.arg(member_number)
   AND covers_year = sqlc.arg(covers_year)
   AND covers_month = sqlc.arg(covers_month);
 
+-- name: ListMissedMonths :many
+-- Every month the member owes, oldest first — the input to the dues amount
+-- (internal/dues). Same liability window and paid/waived exclusions as the
+-- member_arrears view, so its row count equals total_missed_months.
+SELECT EXTRACT(YEAR FROM expected.month)::int AS covers_year,
+       EXTRACT(MONTH FROM expected.month)::int AS covers_month
+FROM members m
+CROSS JOIN LATERAL generate_series(
+    date_trunc('month', m.fee_start_date::timestamp),
+    LEAST(
+        date_trunc('month', COALESCE(m.fee_stop_date, CURRENT_DATE)::timestamp),
+        date_trunc('month', CURRENT_DATE::timestamp) - interval '2 months'
+    ),
+    interval '1 month'
+) AS expected(month)
+WHERE m.member_number = sqlc.arg(member_number)
+  AND m.fee_start_date IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM payment_coverage pc
+      WHERE pc.member_number = m.member_number
+        AND pc.covers_year = EXTRACT(YEAR FROM expected.month)::int
+        AND pc.covers_month = EXTRACT(MONTH FROM expected.month)::int
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM payment_waivers pw
+      WHERE pw.member_number = m.member_number
+        AND pw.covers_year = EXTRACT(YEAR FROM expected.month)::int
+        AND pw.covers_month = EXTRACT(MONTH FROM expected.month)::int
+  )
+ORDER BY expected.month;
+
+-- name: GetLatestMonthlyPaymentAfter :one
+-- What the member paid for their most recent covered month after the given
+-- year/month: the per-month reference amount for the fee rule (internal/dues).
+-- A lump sum covering several months counts as amount / months covered; a month
+-- paid in several transfers sums them. Rounded to whole CZK (fees are never in
+-- hellers). CZK only. No row = no such payment.
+SELECT ROUND(SUM(rt.amount / covered.months))::bigint AS amount
+FROM payment_coverage pc
+JOIN processed_transactions pt ON pt.id = pc.processed_transaction_id
+JOIN raw_transactions rt ON rt.id = pt.raw_transaction_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS months FROM payment_coverage c
+    WHERE c.processed_transaction_id = pc.processed_transaction_id
+) covered
+WHERE pc.member_number = sqlc.arg(member_number)
+  AND rt.currency = 'CZK'
+  AND pc.covers_year * 12 + pc.covers_month > sqlc.arg(after_year)::int * 12 + sqlc.arg(after_month)::int
+GROUP BY pc.covers_year, pc.covers_month
+ORDER BY pc.covers_year DESC, pc.covers_month DESC
+LIMIT 1;
+
 -- name: ListMembersMissingPayment :many
 -- Members who were liable for the membership fee in the given year/month but
 -- have no payment_coverage row for it. "Liable" = fee_start_date is set (the

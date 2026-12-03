@@ -131,6 +131,12 @@ type Querier interface {
 	// Names are unique labels; used where a category is only known by name
 	// (fixtures).
 	GetCategoryByName(ctx context.Context, name string) (TransactionCategory, error)
+	// What the member paid for their most recent covered month after the given
+	// year/month: the per-month reference amount for the fee rule (internal/dues).
+	// A lump sum covering several months counts as amount / months covered; a month
+	// paid in several transfers sums them. Rounded to whole CZK (fees are never in
+	// hellers). CZK only. No row = no such payment.
+	GetLatestMonthlyPaymentAfter(ctx context.Context, arg GetLatestMonthlyPaymentAfterParams) (int64, error)
 	GetMaxFioTransactionID(ctx context.Context, bankAccountID int32) (int64, error)
 	GetMemberNumberBySub(ctx context.Context, sub pgtype.UUID) (int32, error)
 	// Backs the workplace-rep access path on GET /payments/{member_number}/history:
@@ -315,6 +321,10 @@ type Querier interface {
 	// Workplace-rep counterpart to ListMembersMissingPaymentInYear — same shape
 	// and logic, scoped to members in any of the caller's workplace groups.
 	ListMembersMissingPaymentInYearForWorkplace(ctx context.Context, arg ListMembersMissingPaymentInYearForWorkplaceParams) ([]MemberArrear, error)
+	// Every month the member owes, oldest first — the input to the dues amount
+	// (internal/dues). Same liability window and paid/waived exclusions as the
+	// member_arrears view, so its row count equals total_missed_months.
+	ListMissedMonths(ctx context.Context, memberNumber int32) ([]ListMissedMonthsRow, error)
 	// Backs POST /categorization-rules/{id}/reapply: every processed
 	// transaction not set by hand dated on or after date_from, with the raw
 	// fields the rules read and its current outcome to compare against.

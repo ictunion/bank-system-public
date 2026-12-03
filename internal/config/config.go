@@ -14,9 +14,12 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"github.com/kubik/bank-system/internal/dues"
 )
 
 type Config struct {
@@ -96,6 +99,25 @@ type Config struct {
 	// Optional, comma-separated, empty by default: no origin
 	// needs to be here unless another site calls in from a browser.
 	CorsAllowedOrigins []string
+
+	// FeeRates are the monthly membership fees in whole CZK from July 2026
+	// (see internal/dues). FEE_FULL_RATE (default 340), FEE_REDUCED_RATE_70
+	// (default 238) and FEE_REDUCED_RATE_10 (default 50, the exclusive upper
+	// limit of a member's self-chosen reduced amount).
+	FeeRates dues.Rates
+}
+
+// envRate reads a positive whole-CZK fee from name, or fallback when unset.
+func envRate(name string, fallback int64) (int64, error) {
+	raw := os.Getenv(name)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value <= 0 {
+		return 0, fmt.Errorf("%s must be a positive whole number of CZK, got %q", name, raw)
+	}
+	return value, nil
 }
 
 func envBool(name string) bool {
@@ -188,6 +210,23 @@ func Load() (Config, error) {
 		}
 	}
 
+	var feeRates dues.Rates
+	for _, rate := range []struct {
+		name     string
+		fallback int64
+		target   *int64
+	}{
+		{"FEE_FULL_RATE", 340, &feeRates.Full},
+		{"FEE_REDUCED_RATE_70", 238, &feeRates.Reduced70},
+		{"FEE_REDUCED_RATE_10", 50, &feeRates.Reduced10},
+	} {
+		value, err := envRate(rate.name, rate.fallback)
+		if err != nil {
+			return Config{}, err
+		}
+		*rate.target = value
+	}
+
 	return Config{
 		DatabaseURL:            databaseURL,
 		Addr:                   ":" + port,
@@ -202,5 +241,6 @@ func Load() (Config, error) {
 		KeycloakClientID:       keycloakClientID,
 		KeycloakBudgetClientID: keycloakBudgetClientID,
 		CorsAllowedOrigins:     corsAllowedOrigins,
+		FeeRates:               feeRates,
 	}, nil
 }

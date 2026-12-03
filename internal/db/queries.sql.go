@@ -929,6 +929,41 @@ func (q *Queries) GetCategoryByName(ctx context.Context, name string) (Transacti
 	return i, err
 }
 
+const getLatestMonthlyPaymentAfter = `-- name: GetLatestMonthlyPaymentAfter :one
+SELECT ROUND(SUM(rt.amount / covered.months))::bigint AS amount
+FROM payment_coverage pc
+JOIN processed_transactions pt ON pt.id = pc.processed_transaction_id
+JOIN raw_transactions rt ON rt.id = pt.raw_transaction_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS months FROM payment_coverage c
+    WHERE c.processed_transaction_id = pc.processed_transaction_id
+) covered
+WHERE pc.member_number = $1
+  AND rt.currency = 'CZK'
+  AND pc.covers_year * 12 + pc.covers_month > $2::int * 12 + $3::int
+GROUP BY pc.covers_year, pc.covers_month
+ORDER BY pc.covers_year DESC, pc.covers_month DESC
+LIMIT 1
+`
+
+type GetLatestMonthlyPaymentAfterParams struct {
+	MemberNumber int32 `json:"member_number"`
+	AfterYear    int32 `json:"after_year"`
+	AfterMonth   int32 `json:"after_month"`
+}
+
+// What the member paid for their most recent covered month after the given
+// year/month: the per-month reference amount for the fee rule (internal/dues).
+// A lump sum covering several months counts as amount / months covered; a month
+// paid in several transfers sums them. Rounded to whole CZK (fees are never in
+// hellers). CZK only. No row = no such payment.
+func (q *Queries) GetLatestMonthlyPaymentAfter(ctx context.Context, arg GetLatestMonthlyPaymentAfterParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getLatestMonthlyPaymentAfter, arg.MemberNumber, arg.AfterYear, arg.AfterMonth)
+	var amount int64
+	err := row.Scan(&amount)
+	return amount, err
+}
+
 const getMaxFioTransactionID = `-- name: GetMaxFioTransactionID :one
 SELECT COALESCE(MAX(fio_transaction_id), 0)::bigint AS max_id
 FROM raw_transactions
@@ -2555,6 +2590,63 @@ func (q *Queries) ListMembersMissingPaymentInYearForWorkplace(ctx context.Contex
 	for rows.Next() {
 		var i MemberArrear
 		if err := rows.Scan(&i.MemberNumber, &i.TotalMissedMonths, &i.HasEverPaid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMissedMonths = `-- name: ListMissedMonths :many
+SELECT EXTRACT(YEAR FROM expected.month)::int AS covers_year,
+       EXTRACT(MONTH FROM expected.month)::int AS covers_month
+FROM members m
+CROSS JOIN LATERAL generate_series(
+    date_trunc('month', m.fee_start_date::timestamp),
+    LEAST(
+        date_trunc('month', COALESCE(m.fee_stop_date, CURRENT_DATE)::timestamp),
+        date_trunc('month', CURRENT_DATE::timestamp) - interval '2 months'
+    ),
+    interval '1 month'
+) AS expected(month)
+WHERE m.member_number = $1
+  AND m.fee_start_date IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM payment_coverage pc
+      WHERE pc.member_number = m.member_number
+        AND pc.covers_year = EXTRACT(YEAR FROM expected.month)::int
+        AND pc.covers_month = EXTRACT(MONTH FROM expected.month)::int
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM payment_waivers pw
+      WHERE pw.member_number = m.member_number
+        AND pw.covers_year = EXTRACT(YEAR FROM expected.month)::int
+        AND pw.covers_month = EXTRACT(MONTH FROM expected.month)::int
+  )
+ORDER BY expected.month
+`
+
+type ListMissedMonthsRow struct {
+	CoversYear  int32 `json:"covers_year"`
+	CoversMonth int32 `json:"covers_month"`
+}
+
+// Every month the member owes, oldest first — the input to the dues amount
+// (internal/dues). Same liability window and paid/waived exclusions as the
+// member_arrears view, so its row count equals total_missed_months.
+func (q *Queries) ListMissedMonths(ctx context.Context, memberNumber int32) ([]ListMissedMonthsRow, error) {
+	rows, err := q.db.Query(ctx, listMissedMonths, memberNumber)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMissedMonthsRow
+	for rows.Next() {
+		var i ListMissedMonthsRow
+		if err := rows.Scan(&i.CoversYear, &i.CoversMonth); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
