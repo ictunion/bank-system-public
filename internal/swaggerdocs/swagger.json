@@ -2075,7 +2075,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires payment-history (any member) or view-workplace-payment-history (own workplace's members only). type=missing-dues: one payment of everything owed (404 if nothing is owed). type=standing-order: monthly fee, starting today.",
+                "description": "Requires payment-history (any member) or view-workplace-payment-history (own workplace's members only). type=missing-dues: one payment of everything owed (204 with no body if nothing is owed). type=standing-order: monthly fee, starting today.",
                 "produces": [
                     "application/json"
                 ],
@@ -2106,6 +2106,9 @@
                             "$ref": "#/definitions/handler.qrPaymentResponse"
                         }
                     },
+                    "204": {
+                        "description": "type=missing-dues and nothing is owed"
+                    },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
@@ -2125,7 +2128,7 @@
                         }
                     },
                     "404": {
-                        "description": "unknown member, or nothing owed",
+                        "description": "unknown member",
                         "schema": {
                             "$ref": "#/definitions/handler.errorResponse"
                         }

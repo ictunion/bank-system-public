@@ -104,6 +104,19 @@ func TestPaymentQR_StandingOrder(t *testing.T) {
 	}
 }
 
+// Also pins the API-wide error body shape.
+func TestPaymentQR_UnknownMemberErrorBody(t *testing.T) {
+	queries := dbtest.Tx(t)
+	provider := keycloaktest.New(t)
+	seedQRAccount(t, queries)
+
+	recorder := requestQR(t, provider, queries, adminClaims(), 999999, "?type=missing-dues")
+	want := `{"error":{"code":404,"description":"Not Found","reason":"member not found"}}`
+	if got := strings.TrimSpace(recorder.Body.String()); recorder.Code != http.StatusNotFound || got != want {
+		t.Errorf("status = %d, body = %s; want 404, %s", recorder.Code, got, want)
+	}
+}
+
 func TestPaymentQR_NothingOwed(t *testing.T) {
 	queries := dbtest.Tx(t)
 	provider := keycloaktest.New(t)
@@ -111,10 +124,8 @@ func TestPaymentQR_NothingOwed(t *testing.T) {
 	seedMember(t, queries, 900503, nil) // not yet liable
 
 	recorder := requestQR(t, provider, queries, adminClaims(), 900503, "?type=missing-dues")
-	// Also pins the API-wide error body shape.
-	want := `{"error":{"code":404,"description":"Not Found","reason":"nothing to pay"}}`
-	if got := strings.TrimSpace(recorder.Body.String()); recorder.Code != http.StatusNotFound || got != want {
-		t.Errorf("missing-dues: status = %d, body = %s; want 404, %s", recorder.Code, got, want)
+	if recorder.Code != http.StatusNoContent || recorder.Body.Len() != 0 {
+		t.Errorf("missing-dues: status = %d, body = %s; want 204, empty", recorder.Code, recorder.Body.String())
 	}
 	// A standing order still makes sense for someone who owes nothing.
 	decodeQR(t, requestQR(t, provider, queries, adminClaims(), 900503, "?type=standing-order"))
