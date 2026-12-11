@@ -2155,6 +2155,46 @@ paths:
       summary: Get the caller's own payment history
       tags:
       - payments
+  /payments/me/qr:
+    get:
+      description: Requires only a valid token — no role. Resolves the member from
+        the token's sub. Same behavior as GET /payments/{member_number}/qr.
+      parameters:
+      - description: missing-dues or standing-order
+        in: query
+        name: type
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.qrPaymentResponse'
+        "204":
+          description: type=missing-dues and nothing is owed
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "403":
+          description: token has no valid sub, or no member found for it
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: no bank account marked for QR payments
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a QR payment string for the caller's own dues
+      tags:
+      - payments
   /payments/stats:
     get:
       description: Requires the payment-history role. window_from/window_to are the

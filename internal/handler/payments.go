@@ -235,24 +235,34 @@ func writePaymentHistory(w http.ResponseWriter, r *http.Request, queries *db.Que
 // @Router       /payments/me/history [get]
 func MyPaymentHistory(queries *db.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		claims, ok := ClaimsFromContext(r.Context())
+		memberNumber, ok := memberNumberFromToken(w, r, queries)
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "missing token claims")
 			return
 		}
-
-		var sub pgtype.UUID
-		if err := sub.Scan(claims.Subject); err != nil {
-			writeError(w, http.StatusForbidden, "token has no valid sub")
-			return
-		}
-
-		memberNumber, err := queries.GetMemberNumberBySub(r.Context(), sub)
-		if err != nil {
-			writeError(w, http.StatusForbidden, "no member found for this account")
-			return
-		}
-
 		writePaymentHistory(w, r, queries, memberNumber)
 	}
+}
+
+// memberNumberFromToken resolves the caller's own member_number from their
+// token's sub, for the self-service /payments/me/* routes. Writes the error
+// response and returns false when it can't.
+func memberNumberFromToken(w http.ResponseWriter, r *http.Request, queries *db.Queries) (int32, bool) {
+	claims, ok := ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "missing token claims")
+		return 0, false
+	}
+
+	var sub pgtype.UUID
+	if err := sub.Scan(claims.Subject); err != nil {
+		writeError(w, http.StatusForbidden, "token has no valid sub")
+		return 0, false
+	}
+
+	memberNumber, err := queries.GetMemberNumberBySub(r.Context(), sub)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "no member found for this account")
+		return 0, false
+	}
+	return memberNumber, true
 }

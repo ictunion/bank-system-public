@@ -178,6 +178,7 @@ func main() {
 	api.HandleFunc("GET /payments/{member_number}/history", handler.RequireAnyRole(keycloakProvider, []keycloak.Role{keycloak.RolePaymentHistory, keycloak.RoleViewWorkplacePaymentHistory}, handler.PaymentHistory(keycloakProvider, db.New(pool))))
 	api.HandleFunc("GET /payments/{member_number}/qr", handler.RequireAnyRole(keycloakProvider, []keycloak.Role{keycloak.RolePaymentHistory, keycloak.RoleViewWorkplacePaymentHistory}, handler.PaymentQR(keycloakProvider, db.New(pool), appConfig.FeeRates)))
 	api.HandleFunc("GET /payments/me/history", handler.RequireAuth(keycloakProvider, handler.MyPaymentHistory(db.New(pool))))
+	api.HandleFunc("GET /payments/me/qr", handler.RequireAuth(keycloakProvider, handler.MyPaymentQR(db.New(pool), appConfig.FeeRates)))
 	api.HandleFunc("GET /payments/{year}/{month}/missing", handler.RequireRole(keycloakProvider, keycloak.RolePaymentHistory, handler.MissingPayments(db.New(pool))))
 	api.HandleFunc("GET /payments/{year}/missing", handler.RequireRole(keycloakProvider, keycloak.RolePaymentHistory, handler.MissingPaymentsInYear(db.New(pool))))
 	api.HandleFunc("GET /payments/workplace/{year}/{month}/missing", handler.RequireRole(keycloakProvider, keycloak.RoleViewWorkplacePaymentHistory, handler.WorkplaceMissingPayments(keycloakProvider, db.New(pool))))

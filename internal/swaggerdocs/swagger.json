@@ -1618,6 +1618,67 @@
                 }
             }
         },
+        "/payments/me/qr": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires only a valid token — no role. Resolves the member from the token's sub. Same behavior as GET /payments/{member_number}/qr.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Get a QR payment string for the caller's own dues",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "missing-dues or standing-order",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.qrPaymentResponse"
+                        }
+                    },
+                    "204": {
+                        "description": "type=missing-dues and nothing is owed"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "token has no valid sub, or no member found for it",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "no bank account marked for QR payments",
+                        "schema": {
+                            "$ref": "#/definitions/handler.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/payments/stats": {
             "get": {
                 "security": [

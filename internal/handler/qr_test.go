@@ -187,3 +187,50 @@ func TestPaymentQR_WorkplaceRep(t *testing.T) {
 		})
 	}
 }
+
+func TestMyPaymentQR(t *testing.T) {
+	const sub = "99999999-9999-9999-9999-999999999999"
+
+	tests := []struct {
+		name       string
+		subject    string
+		query      string
+		wantStatus int
+		wantSPD    string
+	}{
+		{"own missing dues", sub, "?type=missing-dues", http.StatusOK,
+			"SPD*1.0*ACC:" + qrTestIBAN + "*AM:1020.00*CC:CZK*X-VS:900506*X-KS:4710*MSG:ICT UNION MEMBERSHIP DUES"},
+		{"no member for sub", "22222222-2222-2222-2222-222222222222", "?type=missing-dues", http.StatusForbidden, ""},
+		{"unknown type", sub, "?type=everything", http.StatusBadRequest, ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			queries := dbtest.Tx(t)
+			seedQRAccount(t, queries)
+			params := db.UpsertMemberParams{
+				MemberNumber: 900506,
+				FeeStartDate: pgtype.Date{Time: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), Valid: true},
+				FeeStopDate:  pgtype.Date{Time: time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC), Valid: true},
+				Active:       true,
+			}
+			if err := params.Sub.Scan(sub); err != nil {
+				t.Fatalf("parsing sub: %v", err)
+			}
+			if err := queries.UpsertMember(context.Background(), params); err != nil {
+				t.Fatalf("UpsertMember: %v", err)
+			}
+
+			recorder := httptest.NewRecorder()
+			request := withFakeClaims(httptest.NewRequest(http.MethodGet, "/payments/me/qr"+test.query, nil), test.subject)
+			MyPaymentQR(queries, qrTestRates)(recorder, request)
+			if recorder.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d, body = %s", recorder.Code, test.wantStatus, recorder.Body)
+			}
+			if test.wantSPD != "" {
+				if got := decodeQR(t, recorder); got != test.wantSPD {
+					t.Errorf("spd = %q, want %q", got, test.wantSPD)
+				}
+			}
+		})
+	}
+}
