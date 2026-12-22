@@ -33,10 +33,6 @@ const (
 	colBIC                  = "column26"
 )
 
-// fioDateLayout matches Fio's "2024-01-15+0100" date format. The zone offset in
-// the layout accepts either sign, so this also parses "-" offsets.
-const fioDateLayout = "2006-01-02-0700"
-
 type fioColumn struct {
 	Value json.RawMessage `json:"value"`
 	Name  string          `json:"name"`
@@ -122,15 +118,11 @@ func (rt rawTransaction) toTransaction() (Transaction, error) {
 	if dateStr == nil {
 		return Transaction{}, fmt.Errorf("missing %s (date)", colDate)
 	}
-	parsedDate, err := time.Parse(fioDateLayout, *dateStr)
+	// Fio sends either "2024-01-15+0100" or a bare "2024-01-15". Keep only the
+	// calendar date it printed — the offset only says which Prague day it was.
+	date, err := time.Parse("2006-01-02", (*dateStr)[:min(len(*dateStr), 10)])
 	if err != nil {
 		return Transaction{}, fmt.Errorf("parsing date %q: %w", *dateStr, err)
-	}
-	// Keep only the calendar date Fio printed — the offset identifies which
-	// wall-clock day this was in Prague, not an instant to convert further.
-	date, err := time.Parse("2006-01-02", parsedDate.Format("2006-01-02"))
-	if err != nil {
-		return Transaction{}, err
 	}
 
 	amount, ok := rt.getFloat64(colAmount)

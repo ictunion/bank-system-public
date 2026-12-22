@@ -228,8 +228,23 @@ func syncAccount(requestContext context.Context, pool *pgxpool.Pool, queries *db
 		return Result{}, fmt.Errorf("fetching from fio: %w", err)
 	}
 
+	// Fio already advanced its server-side cursor past this batch by the time
+	// FetchNew returned. If parsing or our own insert fails below, rewind the
+	// cursor back to the last transaction we know we have, so tomorrow's run
+	// re-fetches this batch instead of silently losing it — raw_transactions'
+	// unique constraint only guards against re-inserting rows we already
+	// received, not rows we never got a second chance at.
+	previousMaxID, err := queries.GetMaxFioTransactionID(requestContext, bankAccountID)
+	if err != nil {
+		finishRun(requestContext, queries, run.ID, "failed", 0, 0, err)
+		return Result{}, fmt.Errorf("reading previous max fio_transaction_id: %w", err)
+	}
+
 	txs, err := response.Transactions()
 	if err != nil {
+		if rewindErr := client.RewindTo(requestContext, previousMaxID); rewindErr != nil {
+			log.Printf("fio sync: bank_account_id=%d: rewind after failed parse also failed: %v", bankAccountID, rewindErr)
+		}
 		finishRun(requestContext, queries, run.ID, "failed", 0, 0, err)
 		return Result{}, fmt.Errorf("parsing fio response: %w", err)
 	}
@@ -259,18 +274,6 @@ func syncAccount(requestContext context.Context, pool *pgxpool.Pool, queries *db
 	if len(txs) == 0 {
 		finishRun(requestContext, queries, run.ID, "success", 0, 0, nil)
 		return Result{BankAccountID: bankAccountID}, nil
-	}
-
-	// Fio already advanced its server-side cursor past these transactions by the
-	// time FetchNew returned. If our own insert fails below, rewind the cursor
-	// back to the last transaction we know we have, so tomorrow's run re-fetches
-	// this batch instead of silently losing it — raw_transactions' unique
-	// constraint only guards against re-inserting rows we already received, not
-	// rows we never got a second chance at.
-	previousMaxID, err := queries.GetMaxFioTransactionID(requestContext, bankAccountID)
-	if err != nil {
-		finishRun(requestContext, queries, run.ID, "failed", len(txs), 0, err)
-		return Result{}, fmt.Errorf("reading previous max fio_transaction_id: %w", err)
 	}
 
 	inserted, insertErr := insertTransactions(requestContext, pool, bankAccountID, txs)

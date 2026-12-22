@@ -72,6 +72,26 @@ func TestTransactions_ParsesAllFields(t *testing.T) {
 	}
 }
 
+func TestTransactions_ParsesDateWithAndWithoutOffset(t *testing.T) {
+	for _, value := range []string{"2026-12-18+0100", "2026-12-18-0100", "2026-12-18"} {
+		t.Run(value, func(t *testing.T) {
+			response := decodeResponse(t, `{"accountStatement": {"info": {}, "transactionList": {"transaction": [{
+				"column0": {"value": "`+value+`", "name": "Date", "id": 0},
+				"column1": {"value": 100, "name": "Amount", "id": 1},
+				"column14": {"value": "CZK", "name": "Currency", "id": 14},
+				"column22": {"value": 1, "name": "ID transakce", "id": 22}
+			}]}}}`)
+			transactions, err := response.Transactions()
+			if err != nil {
+				t.Fatalf("Transactions: %v", err)
+			}
+			if got := transactions[0].TransactionDate.Format("2006-01-02"); got != "2026-12-18" {
+				t.Errorf("TransactionDate = %s, want 2026-12-18", got)
+			}
+		})
+	}
+}
+
 func TestTransactions_EmptyListIsNilNotError(t *testing.T) {
 	response := decodeResponse(t, `{"accountStatement": {"info": {}, "transactionList": {}}}`)
 

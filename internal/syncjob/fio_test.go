@@ -219,6 +219,44 @@ func TestSyncOneAccount_SeedsCursorOnStrongAuthRequired(t *testing.T) {
 	}
 }
 
+func TestSyncOneAccount_RewindsCursorOnParseFailure(t *testing.T) {
+	pool := dbtest.Pool(t)
+	account := seedBankAccountWithToken(t, pool, "9500000011")
+
+	var rewoundTo string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/set-last-id/"):
+			rewoundTo = r.URL.Path
+			w.WriteHeader(http.StatusOK)
+		case strings.Contains(r.URL.Path, "/last/"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"accountStatement": {
+					"info": {"accountId": "1", "currency": "CZK"},
+					"transactionList": {"transaction": [{
+						"column0": {"value": "not-a-date", "name": "Date", "id": 0},
+						"column1": {"value": 500.00, "name": "Amount", "id": 1},
+						"column14": {"value": "CZK", "name": "Currency", "id": 14},
+						"column22": {"value": 7005, "name": "ID transakce", "id": 22}
+					}]}
+				}
+			}`))
+		default:
+			t.Fatalf("unexpected request path %s", r.URL.Path)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	if _, err := SyncOneAccount(context.Background(), pool, server.URL, testEncryptionKey, account.ID, true); err == nil {
+		t.Fatal("SyncOneAccount: want parse error, got nil")
+	}
+	// No raw_transactions yet, so the cursor goes back to before everything.
+	if !strings.HasSuffix(rewoundTo, "/0/") {
+		t.Errorf("set-last-id path = %q, want rewind to 0", rewoundTo)
+	}
+}
+
 // balanceFor reads bank_accounts.balance/balance_as_of directly — no
 // exported query returns these yet (see internal/db/queries.sql
 // UpdateBankAccountBalance, internal use only), so a raw read is simplest.
